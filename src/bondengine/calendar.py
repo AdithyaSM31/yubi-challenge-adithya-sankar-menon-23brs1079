@@ -36,6 +36,10 @@ class HolidayCalendar:
         for _ in range(_MAX_ROLL_DAYS):
             if self.is_business_day(cur):
                 return cur
+            if (step > 0 and cur == date.max) or (step < 0 and cur == date.min):
+                raise ValueError(
+                    f"No business day found within date bounds from {d} (calendar={self.name!r})"
+                )
             cur += delta
         raise ValueError(
             f"No business day found within {_MAX_ROLL_DAYS} days of {d} (calendar={self.name!r})"
@@ -50,7 +54,12 @@ class HolidayCalendar:
             case BusinessDayConvention.PRECEDING:
                 return self._roll(d, -1)
             case BusinessDayConvention.MODIFIED_FOLLOWING:
-                adj = self._roll(d, 1)
+                try:
+                    adj = self._roll(d, 1)
+                except ValueError:
+                    if d.year == date.max.year and d.month == date.max.month:
+                        return self._roll(d, -1)
+                    raise
                 if (adj.year, adj.month) != (d.year, d.month):
                     return self._roll(d, -1)
                 return adj
@@ -67,6 +76,8 @@ class HolidayCalendar:
         cur = d
         streak = 0
         while remaining > 0:
+            if (n > 0 and cur == date.max) or (n < 0 and cur == date.min):
+                raise ValueError(f"Cannot add {n} business days from {d}: date out of range")
             cur += delta
             if self.is_business_day(cur):
                 remaining -= 1

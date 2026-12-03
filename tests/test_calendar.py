@@ -152,3 +152,19 @@ def test_load_calendar_line_number_accounts_for_comments_and_blanks(tmp_path):
     with pytest.raises(ValueError, match="line 7"):
         load_calendar(p, "IN")
 
+
+def test_date_bounds_raise_value_error_instead_of_overflow():
+    cal_max = HolidayCalendar("MAX", frozenset({date.max}))
+    with pytest.raises(ValueError):
+        cal_max.adjust(date.max, BDC.FOLLOWING)
+    assert cal_max.adjust(date.max, BDC.MODIFIED_FOLLOWING) == date(9999, 12, 30)
+    with pytest.raises(ValueError):
+        WEEKEND_ONLY.add_business_days(date.max, 1)
+
+    cal_min = HolidayCalendar("MIN", frozenset({date.min}))
+    with pytest.raises(ValueError):
+        cal_min.adjust(date.min, BDC.PRECEDING)
+    with pytest.raises(ValueError):
+        WEEKEND_ONLY.add_business_days(date.min, -1)
+
+
