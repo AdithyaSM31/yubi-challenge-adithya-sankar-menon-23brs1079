@@ -101,6 +101,12 @@ def test_icma_dates_outside_period_raise():
     with pytest.raises(ValueError):
         year_fraction(ICMA, date(2024, 1, 1), date(2024, 4, 24), date(2024, 1, 24), date(2024, 7, 24), 2)
 
+def test_sebi_dates_outside_period_raise():
+    with pytest.raises(ValueError):
+        year_fraction(SEBI, date(2024, 1, 1), date(2024, 4, 24), date(2024, 1, 24), date(2024, 7, 24))
+    with pytest.raises(ValueError):
+        year_fraction(SEBI, date(2024, 1, 24), date(2024, 7, 25), date(2024, 1, 24), date(2024, 7, 24))
+
 
 # ---- properties (out-of-sample inputs) -------------------------------------
 dates = st.dates(min_value=date(1990, 1, 1), max_value=date(2100, 12, 31))

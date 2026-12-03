@@ -61,6 +61,10 @@ def year_fraction(
             raise ValueError("ACT/ACT-SEBI requires period_start and period_end")
         if period_end < period_start:
             raise ValueError(f"period_end ({period_end}) must not be before period_start ({period_start})")
+        if start < period_start or end > period_end:
+            raise ValueError(
+                f"[{start}, {end}] must lie within coupon period [{period_start}, {period_end}]"
+            )
 
     if start == end:
         match dc:

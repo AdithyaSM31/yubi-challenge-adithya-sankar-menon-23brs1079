@@ -30,7 +30,7 @@ If behind schedule, cut in this order: Task 14 → Task 13 → Task 10. Never cu
 3. **Day counts supported** (`DayCount` values):
    - `ACT/ACT-ICMA` — `days(start,end) / (f × days(period_start, period_end))`. Short first stub: use the quasi-period `[period_end − 12/f months, period_end]` as the denominator.
    - `ACT/ACT-ISDA` — split by calendar year: `days_in_365_year/365 + days_in_366_year/366`.
-   - `ACT/ACT-SEBI` — `days(start,end) / B`, where `B = 366` if the *coupon period* `(period_start, period_end]` contains a 29 February, else `365` (SEBI circular of Nov 2016 on interest computation for listed debt — **verify wording before the defense**).
+   - `ACT/ACT-SEBI` — `days(start,end) / B`, where `B = 366` if the *coupon period* `[period_start, period_end)` contains a 29 February, else `365`. Half-open to match which days earn interest: `end − start` counts `start … end−1`, so a 29 Feb on the period start is an accrual day and one on the period end is not (SEBI circular of Nov 2016 on interest computation for listed debt — **verify wording before the defense**).
    - `ACT/365F`, `ACT/360`.
    - `30/360-BOND` (ISDA Bond Basis): `D1=31→30`; `D2=31→30` only if `D1≥30`.
    - `30E/360` (Eurobond): `D1=31→30`, `D2=31→30`.
@@ -184,7 +184,9 @@ def test_invalid_term_sheets_rejected(base, change):
 ### Task 3: Day-count conventions
 
 **Files:**
+- Create: `src/bondengine/precision.py` (`PREC = 34`, `engine_context()` → `decimal.localcontext(prec=PREC, rounding=ROUND_HALF_EVEN)`; every Decimal computation in the engine runs inside it)
 - Create: `src/bondengine/daycount.py`
+- Create: `tests/helpers.py` (`D(n, d)` = `n/d` inside `engine_context()`; `close(a, b, tol=Decimal("1e-30"))`)
 - Test: `tests/test_daycount.py`
 
 **Interfaces:**
@@ -232,7 +234,7 @@ def test_zero_length_is_zero():
 - Test: `tests/test_calendar.py`
 
 **Interfaces:**
-- Produces: `class HolidayCalendar(name: str, holidays: frozenset[date], weekend: frozenset[int] = frozenset({5, 6}))` with `is_business_day(d: date) -> bool`, `adjust(d: date, conv: BusinessDayConvention) -> date`, `add_business_days(d: date, n: int) -> date`; `WEEKEND_ONLY: HolidayCalendar` (name `"WEEKEND"`); `load_calendar(path: Path, name: str) -> HolidayCalendar`.
+- Produces: `class HolidayCalendar(name: str, holidays: frozenset[date], weekend: frozenset[int] = frozenset({5, 6}))` with `is_business_day(d: date) -> bool`, `adjust(d: date, conv: BusinessDayConvention) -> date`, `add_business_days(d: date, n: int) -> date`; `WEEKEND_ONLY: HolidayCalendar` (name `"WEEKEND"`); `load_calendar(path: Path, name: str) -> HolidayCalendar`; `load_calendars(directory: Path) -> dict[str, HolidayCalendar]` (one per `*.csv`, keyed by file stem, plus `"WEEKEND"`; used by the CLI in Task 11). `HolidayCalendar` is a frozen dataclass whose `__post_init__` rejects non-`date` holidays (including `datetime`) and weekend sets that are not a proper subset of 0–6. `add_business_days(d, 0)` returns `d` unchanged; negative `n` steps backwards.
 
 - [ ] **Step 1: Write failing tests:**
 
@@ -314,7 +316,7 @@ def test_amortization_date_not_on_schedule_rejected():
         generate_schedule(t, WEEKEND_ONLY)
 ```
 
-Add to `tests/conftest.py` in this task: `make(issue, maturity, f, c="0.07", dc=DayCount.THIRTY_360_BOND, eom=True, yc=YieldConvention.STREET, ex_coupon_days=0, amortization=())` returning a valid `TermSheet` (`bond_id="T"`); fixture `gs2033` (the Task 2 baseline); and `close(a, b, tol=Decimal("1e-30")) -> bool` for Decimal comparisons where operation order can change the 34th digit.
+Add to `tests/conftest.py` in this task: `make(issue, maturity, f, c="0.07", dc=DayCount.THIRTY_360_BOND, eom=True, yc=YieldConvention.STREET, ex_coupon_days=0, amortization=())` returning a valid `TermSheet` (`bond_id="T"`); fixture `gs2033` already exists from Task 2, and `close`/`D` come from `tests/helpers.py` (Task 3) for Decimal comparisons where operation order can change the 34th digit.
 
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** per Design decisions 4–6. Principal at final period = 100 − sum(amortization). Notional of a period = 100 − principal paid at earlier `accrual_end`s. **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat: anchor-based schedule generation with stubs, EOM, amortization`. Log any AI drift bug (chained month adds) in `docs/ai-audit-log.md`.
@@ -381,7 +383,7 @@ def test_settlement_out_of_range(gs2033, settle):  # Review Focus 1
 
 **Interfaces:**
 - Consumes: `Projection`, `project`, `YieldNotFound`.
-- Produces: constants `PREC = 34`, `Y_MIN = Decimal("-0.10")`, `Y_MAX = Decimal("5")`; `dirty_price(proj: Projection, y: Decimal) -> Decimal`; `solve_yield(proj: Projection, dirty: Decimal) -> Decimal`; `risk_measures(proj: Projection, y: Decimal) -> RiskMeasures`; `price_from_yield(term, settle, y, cal) -> PricingResult`; `price_from_clean(term, settle, clean, cal) -> PricingResult`.
+- Produces: constants `Y_MIN = Decimal("-0.10")`, `Y_MAX = Decimal("5")` (precision comes from `bondengine.precision.engine_context()`); `dirty_price(proj: Projection, y: Decimal) -> Decimal`; `solve_yield(proj: Projection, dirty: Decimal) -> Decimal`; `risk_measures(proj: Projection, y: Decimal) -> RiskMeasures`; `price_from_yield(term, settle, y, cal) -> PricingResult`; `price_from_clean(term, settle, clean, cal) -> PricingResult`.
 
 - [ ] **Step 1: Write failing tests:**
 
