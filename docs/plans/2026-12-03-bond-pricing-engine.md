@@ -37,11 +37,11 @@ If behind schedule, cut in this order: Task 14 → Task 13 → Task 10. Never cu
 4. **Coupon amount** for a period = `notional_outstanding × coupon_rate × year_fraction(dc, accrual_start, accrual_end, period refs)`. ICMA and 30/360 therefore pay exactly `c/f` on regular periods; SEBI/ACT-365F pay by actual days.
 5. **Schedule generation:** backward from maturity in steps of `12/f` months, each date computed from the *maturity anchor* (`maturity − k·12/f months`), never chained from the previous date (chaining drifts: 31 Aug → 28 Feb → 28 Aug). Day clipped to month length. If `end_of_month` and maturity is a month end, every date is a month end. Generation stops at the first date ≤ issue; the issue→first-date period is a short stub. Long stubs are not supported (rejected, documented as a limit). Frequencies: 1, 2, 4, 12.
 6. **Business days:** accrual dates are unadjusted. Coupon payment dates use `payment_convention` (default `FOLLOWING`); the final redemption uses `maturity_convention` (default `PRECEDING`) — this mirrors the SEBI rule (coupon on holiday → next working day, interest not recomputed; redemption on holiday → previous working day). Weekend = Saturday, Sunday plus a holiday CSV per calendar.
-7. **Settlement:** `settlement = trade_date + settlement_lag business days` (default T+1). Valid iff `issue_date ≤ settlement < maturity_date`.
+7. **Settlement:** `settlement = add_business_days(adjust(trade_date, FOLLOWING), settlement_lag)` (default T+1; a weekend/holiday trade is treated as booked on the next business day). Valid iff `issue_date ≤ settlement < final payment_date` (the final payment date is ≤ maturity when maturity rolls PRECEDING).
 8. **Current period** is the one with `accrual_start ≤ settle < accrual_end`. On a coupon date, accrued = 0 and that coupon is already paid (excluded).
-9. **Ex-coupon:** `record_date = payment_date − ex_coupon_days` calendar days. If `settle ≥ record_date`, the buyer does not receive the current period's coupon *or* principal: those flows are dropped and accrued becomes `accrued − coupon` (negative).
+9. **Ex-coupon:** `record_date = payment_date − ex_coupon_days` calendar days. If `settle ≥ record_date`, the buyer does not receive the current period's coupon *or* principal: those flows are dropped and accrued becomes `accrued − coupon` (negative). With `ex_coupon_days = 0` this still fires when the payment was rolled PRECEDING to before settlement (already paid). Accrued (cum) `= coupon × yf(start, settle)/yf(start, end)` with the period's own dates as reference (0 if the denominator is 0, e.g. a one-day 30/360 stub); this equals `notional × c × yf(start, settle)` for every day count, including ICMA stubs.
 10. **Yield conventions** (`YieldConvention`), unified as `dirty = Σ CFᵢ × (1 + y/g)^(−eᵢ)`:
-    - `STREET` (G-sec style): `g = f`, `eᵢ = (k−1) + w` where `k` is the period index counted from the current period (k=1) and `w = yf(settle, current_end) / yf(current_start, current_end)` using the bond's day count. Exponents are assigned *before* ex-coupon flows are dropped.
+    - `STREET` (G-sec style): `g = f`, `eᵢ = (k−1) + w` where `k` is the period index counted from the current period (k=1) and `w = yf(settle, current_end) / yf(ref_start, current_end)` using the bond's day count and `(ref_start, current_end)` as reference, where `ref_start` is the quasi-coupon date for a short first stub and `accrual_start` otherwise (SIA convention DSC/E with E the regular period length; matches QuantLib). Exponents are assigned *before* ex-coupon flows are dropped.
     - `XIRR` (SEBI corporate-bond style): `g = 1`, `eᵢ = days(settle, payment_dateᵢ)/365`.
 11. **Risk measures** with `tᵢ = eᵢ/g` in years and `PVᵢ = CFᵢ (1+y/g)^(−eᵢ)`, `P = Σ PVᵢ` (dirty):
     - Macaulay `D = Σ tᵢ PVᵢ / P`; Modified `D* = D / (1 + y/g)`
@@ -150,7 +150,7 @@ def test_package_imports():
   - `class BusinessDayConvention(StrEnum)`: `UNADJUSTED`, `FOLLOWING`, `MODIFIED_FOLLOWING`, `PRECEDING`
   - `class YieldConvention(StrEnum)`: `STREET`, `XIRR`
   - `TermSheet(bond_id: str, issue_date: date, maturity_date: date, coupon_rate: Decimal, frequency: int, day_count: DayCount, yield_convention: YieldConvention = STREET, payment_convention = FOLLOWING, maturity_convention = PRECEDING, calendar: str = "WEEKEND", end_of_month: bool = True, settlement_lag: int = 1, ex_coupon_days: int = 0, amortization: tuple[tuple[date, Decimal], ...] = (), call_schedule: tuple[tuple[date, Decimal], ...] = ())`
-  - `CouponPeriod(accrual_start: date, accrual_end: date, payment_date: date, notional: Decimal, coupon: Decimal, principal: Decimal)`
+  - `CouponPeriod(accrual_start: date, accrual_end: date, payment_date: date, notional: Decimal, coupon: Decimal, principal: Decimal, ref_start: date)` (`ref_start` added in Task 6: quasi-coupon date for a short first stub, else `accrual_start`)
   - `Projection(bond_id: str, settlement_date: date, amounts: tuple[Decimal, ...], exponents: tuple[Decimal, ...], payment_dates: tuple[date, ...], base: int, accrued: Decimal)`
   - `RiskMeasures(macaulay_duration, modified_duration, convexity, dv01, price_yield_elasticity)` — all `Decimal`
   - `PricingResult(bond_id: str, settlement_date: date, yield_: Decimal, clean_price: Decimal, dirty_price: Decimal, accrued: Decimal, risk: RiskMeasures)`
@@ -361,7 +361,7 @@ def test_ex_coupon_window():                       # Review Focus 3
              dc=DayCount.ACT_ACT_ICMA, ex_coupon_days=15)
     p = project(t, date(2024,7,15), WEEKEND_ONLY)
     assert close(p.accrued, -(Decimal("7.18") * Decimal(9) / Decimal(364)))
-    assert len(p.amounts) == 19
+    assert len(p.amounts) == 18                                   # 19 remaining, current one dropped
     assert close(p.exponents[0], 1 + Decimal(9) / Decimal(182))  # k=2 → (2-1) + w, w = remaining 9/182
 
 @pytest.mark.parametrize("settle", [date(2023,7,23), date(2033,7,24), date(2034,1,1)])
