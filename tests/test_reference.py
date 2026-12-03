@@ -10,6 +10,7 @@ from bondengine.precision import engine_context
 from bondengine.pricing.reference import (
     Y_MAX,
     Y_MIN,
+    _discount_factors,
     dirty_price,
     dirty_price_derivative,
     price_from_clean,
@@ -128,3 +129,26 @@ def test_non_finite_or_non_decimal_direct_calls_raise(gs2033, bad):
         risk_measures(p, bad)  # type: ignore[arg-type]
     with pytest.raises(YieldNotFound):
         solve_yield(p, bad)  # type: ignore[arg-type]
+
+
+def test_fast_discounting_matches_naive_definition():
+    with engine_context():
+        assert _discount_factors((), Decimal("1.05")) == []
+
+        # STREET-like 30y monthly with fractional w = 1/3
+        w = Decimal(1) / Decimal(3)
+        street_exps = tuple(Decimal(i) + w for i in range(360))
+        for factor in (Decimal("0.9"), Decimal("1"), Decimal("1.005"), Decimal("6")):
+            fast = _discount_factors(street_exps, factor)
+            naive = [factor ** (-e) for e in street_exps]
+            assert len(fast) == len(naive)
+            for a, b in zip(fast, naive):
+                assert abs(a - b) <= Decimal("1e-28") * max(Decimal(1), abs(b))
+
+        # XIRR-like non-unit spacing and e0 == 0
+        xirr_exps = (Decimal("0"), Decimal("0.5"), Decimal("1.0"), Decimal("1.50136986"), Decimal("2.50136986"))
+        factor = Decimal("1.08")
+        fast_xirr = _discount_factors(xirr_exps, factor)
+        naive_xirr = [factor ** (-e) for e in xirr_exps]
+        for a, b in zip(fast_xirr, naive_xirr):
+            assert close(a, b, Decimal("1e-28"))

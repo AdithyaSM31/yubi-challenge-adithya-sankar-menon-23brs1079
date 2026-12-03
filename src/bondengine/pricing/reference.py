@@ -22,6 +22,29 @@ def _validate_yield_input(y: Decimal) -> None:
         raise YieldNotFound(f"Non-finite yield: {y}")
 
 
+def _discount_factors(exponents: tuple[Decimal, ...], factor: Decimal) -> list[Decimal]:
+    """Compute factor ** (-e) for each exponent using at most one fractional power for unit-spaced flows."""
+    if not exponents:
+        return []
+    if factor == 1:
+        return [Decimal(1)] * len(exponents)
+    inv_factor = Decimal(1) / factor
+    e0 = exponents[0]
+    v = Decimal(1) if e0 == 0 else factor ** (-e0)
+    out = [v]
+    prev_e = e0
+    one = Decimal(1)
+    tol = Decimal("1e-28")
+    for e in exponents[1:]:
+        if abs((e - prev_e) - one) <= tol:
+            v = v * inv_factor
+        else:
+            v = factor ** (-e)
+        out.append(v)
+        prev_e = e
+    return out
+
+
 def _price_and_deriv(proj: Projection, y: Decimal) -> tuple[Decimal, Decimal]:
     if not proj.amounts:
         raise YieldNotFound("no cash flows")
@@ -32,8 +55,7 @@ def _price_and_deriv(proj: Projection, y: Decimal) -> tuple[Decimal, Decimal]:
         raise YieldNotFound(f"Yield {y} makes 1 + y/g <= 0")
     p = Decimal(0)
     dp = Decimal(0)
-    for a, e in zip(proj.amounts, proj.exponents):
-        v = factor ** (-e)
+    for a, e, v in zip(proj.amounts, proj.exponents, _discount_factors(proj.exponents, factor)):
         pv = a * v
         p += pv
         dp += pv * (-e / g) / factor
@@ -50,8 +72,8 @@ def dirty_price(proj: Projection, y: Decimal) -> Decimal:
         if factor <= 0:
             raise YieldNotFound(f"Yield {y} makes 1 + y/g <= 0")
         p = Decimal(0)
-        for a, e in zip(proj.amounts, proj.exponents):
-            p += a * (factor ** (-e))
+        for a, v in zip(proj.amounts, _discount_factors(proj.exponents, factor)):
+            p += a * v
         return p
 
 
@@ -121,8 +143,7 @@ def risk_measures(proj: Projection, y: Decimal) -> RiskMeasures:
         p = Decimal(0)
         weighted_t = Decimal(0)
         weighted_conv = Decimal(0)
-        for a, e in zip(proj.amounts, proj.exponents):
-            v = factor ** (-e)
+        for a, e, v in zip(proj.amounts, proj.exponents, _discount_factors(proj.exponents, factor)):
             pv = a * v
             t = e / g
             p += pv
