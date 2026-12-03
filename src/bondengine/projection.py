@@ -9,9 +9,11 @@ from bondengine.domain import BusinessDayConvention, Projection, TermSheet, Yiel
 from bondengine.errors import SettlementOutOfRange, UnsupportedConvention
 from bondengine.precision import engine_context
 from bondengine.schedule import generate_schedule
+from bondengine.validation import validate_term_sheet
 
 
 def settlement_date(term: TermSheet, trade_date: date, cal: HolidayCalendar) -> date:
+    validate_term_sheet(term)
     if cal.name != term.calendar:
         raise ValueError(
             f"Calendar mismatch: term sheet specifies {term.calendar!r}, got {cal.name!r}"
@@ -102,19 +104,29 @@ def project(term: TermSheet, settle: date, cal: HolidayCalendar) -> Projection:
                 w = num_w / denom_w
 
             for i in range(c, len(periods)):
-                if i == c and is_ex_coupon:
-                    continue
                 p = periods[i]
-                amounts.append(p.coupon + p.principal)
+                if i == c and is_ex_coupon:
+                    if p.principal > 0 and settle < p.payment_date:
+                        amount = p.principal
+                    else:
+                        continue
+                else:
+                    amount = p.coupon + p.principal
+                amounts.append(amount)
                 exponents.append(Decimal(i - c) + w)
                 payment_dates.append(p.payment_date)
         elif term.yield_convention == YieldConvention.XIRR:
             base = 1
             for i in range(c, len(periods)):
-                if i == c and is_ex_coupon:
-                    continue
                 p = periods[i]
-                amounts.append(p.coupon + p.principal)
+                if i == c and is_ex_coupon:
+                    if p.principal > 0 and settle < p.payment_date:
+                        amount = p.principal
+                    else:
+                        continue
+                else:
+                    amount = p.coupon + p.principal
+                amounts.append(amount)
                 exponents.append(Decimal((p.payment_date - settle).days) / Decimal(365))
                 payment_dates.append(p.payment_date)
         else:

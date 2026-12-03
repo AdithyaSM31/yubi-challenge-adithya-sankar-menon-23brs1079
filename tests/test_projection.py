@@ -4,8 +4,8 @@ from decimal import Decimal
 import pytest
 
 from bondengine.calendar import WEEKEND_ONLY, HolidayCalendar
-from bondengine.domain import DayCount, YieldConvention
-from bondengine.errors import SettlementOutOfRange
+from bondengine.domain import BusinessDayConvention, DayCount, YieldConvention
+from bondengine.errors import InvalidTermSheet, SettlementOutOfRange
 from bondengine.projection import project, settlement_date
 from conftest import make
 from helpers import D, close
@@ -132,3 +132,43 @@ def test_maturity_paid_early_on_holiday():
     for settle in (date(2025, 3, 14), date(2025, 3, 15)):           # on/after the actual payment
         with pytest.raises(SettlementOutOfRange):
             project(t, settle, WEEKEND_ONLY)
+
+
+def test_ex_coupon_final_period_keeps_principal():
+    t = make(date(2024, 1, 1), date(2025, 1, 1), 1, c="0.10", dc=ICMA, ex_coupon_days=15)
+    p = project(t, date(2024, 12, 20), WEEKEND_ONLY)
+    assert p.amounts == (Decimal("100"),)
+    assert p.payment_dates == (date(2025, 1, 1),)
+    assert len(p.exponents) == 1
+    assert p.accrued < 0
+
+
+def test_ex_coupon_amortizing_period_keeps_principal():
+    t = make(
+        date(2024, 1, 1),
+        date(2026, 1, 1),
+        1,
+        c="0.10",
+        dc=ICMA,
+        ex_coupon_days=15,
+        amortization=((date(2025, 1, 1), Decimal("40")),),
+    )
+    p = project(t, date(2024, 12, 20), WEEKEND_ONLY)
+    assert p.amounts == (Decimal("40"), Decimal("66"))
+    assert p.accrued < 0
+
+
+def test_settlement_invalid_term_sheet_raises():
+    t = make(date(2023, 7, 24), date(2033, 7, 24), 2, settlement_lag=-1)
+    with pytest.raises(InvalidTermSheet):
+        settlement_date(t, date(2025, 3, 14), WEEKEND_ONLY)
+
+
+def test_maturity_following_on_maturity_date_raises():
+    from dataclasses import replace
+    t = replace(
+        make(date(2024, 3, 15), date(2025, 3, 15), 2),
+        maturity_convention=BusinessDayConvention.FOLLOWING,
+    )
+    with pytest.raises(SettlementOutOfRange):
+        project(t, date(2025, 3, 15), WEEKEND_ONLY)
