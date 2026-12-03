@@ -152,3 +152,14 @@ def test_fast_discounting_matches_naive_definition():
         naive_xirr = [factor ** (-e) for e in xirr_exps]
         for a, b in zip(fast_xirr, naive_xirr):
             assert close(a, b, Decimal("1e-28"))
+
+
+def test_price_insensitive_to_yield_raises_on_solve():
+    # Final period 30 Nov → 31 Dec 2025 under 30/360 Bond Basis; settle 30 Dec: E − A = 30 − 30 = 0.
+    t = make(date(2025, 1, 31), date(2025, 12, 31), 12, dc=DayCount.THIRTY_360_BOND, eom=True)
+    p = project(t, date(2025, 12, 30), WEEKEND_ONLY)
+    assert p.exponents == (Decimal(0),)
+    with pytest.raises(YieldNotFound):
+        solve_yield(p, p.amounts[0])
+    r = price_from_yield(t, date(2025, 12, 30), Decimal("0.07"), WEEKEND_ONLY)
+    assert close(r.clean_price, Decimal(100))         # accrued = full coupon, so clean = par

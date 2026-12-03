@@ -92,6 +92,8 @@ def solve_yield(proj: Projection, dirty: Decimal) -> Decimal:
     with engine_context():
         p_lo = dirty_price(proj, Y_MIN)
         p_hi = dirty_price(proj, Y_MAX)
+        if p_lo == p_hi:
+            raise YieldNotFound("price does not depend on yield: every remaining cash flow is due now")
 
         if dirty > p_lo or dirty < p_hi:
             raise YieldNotFound(
