@@ -57,6 +57,7 @@ class CouponPeriod:
     notional: Decimal     # outstanding during this period
     coupon: Decimal
     principal: Decimal    # principal repaid at payment_date
+    ref_start: date       # quasi-coupon date for a short first stub, else accrual_start
 
 
 @dataclass(frozen=True, slots=True)

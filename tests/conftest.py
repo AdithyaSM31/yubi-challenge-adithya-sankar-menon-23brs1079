@@ -34,11 +34,11 @@ def gs2033() -> TermSheet:
 
 def make(issue, maturity, f, c="0.07", dc=DayCount.THIRTY_360_BOND, eom=True,
          yc=YieldConvention.STREET, ex_coupon_days=0, amortization=(), calendar="WEEKEND",
-         bond_id="T") -> TermSheet:
+         settlement_lag=1, bond_id="T") -> TermSheet:
     """Build a valid TermSheet with sensible defaults; tests override only what they test."""
     return TermSheet(
         bond_id=bond_id, issue_date=issue, maturity_date=maturity,
         coupon_rate=Decimal(c), frequency=f, day_count=dc, yield_convention=yc,
-        calendar=calendar, end_of_month=eom, ex_coupon_days=ex_coupon_days,
-        amortization=tuple(amortization),
+        calendar=calendar, end_of_month=eom, settlement_lag=settlement_lag,
+        ex_coupon_days=ex_coupon_days, amortization=tuple(amortization),
     )

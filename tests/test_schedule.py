@@ -88,6 +88,13 @@ def test_short_first_stub_icma_coupon_uses_quasi_period():
     assert s[1].coupon == Decimal("4")                             # regular after the stub
 
 
+def test_ref_start_is_quasi_date_for_stub_and_accrual_start_otherwise():
+    t = make(date(2024, 3, 10), date(2027, 6, 15), 2, c="0.08", dc=ICMA)
+    s = generate_schedule(t, WEEKEND_ONLY)
+    assert s[0].ref_start == date(2023, 12, 15)
+    assert all(p.ref_start == p.accrual_start for p in s[1:])
+
+
 # ---- business days -----------------------------------------------------------
 def test_payment_dates_adjusted_accrual_dates_not():
     t = make(date(2024, 3, 16), date(2025, 3, 16), 2)

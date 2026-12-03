@@ -70,6 +70,7 @@ def generate_schedule(term: TermSheet, cal: HolidayCalendar) -> tuple[CouponPeri
             else:
                 principal = amort_map.get(accrual_end, Decimal(0))
 
+            period_ref_start = quasi_start if (i == 0 and is_short_stub) else accrual_start
             if i == 0 and is_short_stub and term.day_count == DayCount.ACT_ACT_ICMA:
                 ref_start, ref_end = quasi_start, accrual_end
             else:
@@ -93,6 +94,7 @@ def generate_schedule(term: TermSheet, cal: HolidayCalendar) -> tuple[CouponPeri
                     notional=notional,
                     coupon=coupon,
                     principal=principal,
+                    ref_start=period_ref_start,
                 )
             )
             notional -= principal
