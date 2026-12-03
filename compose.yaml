@@ -1,0 +1,6 @@
+services:
+  engine:
+    build: .
+    image: yubi-bond-engine
+    volumes:
+      - ./out:/app/out
