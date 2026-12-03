@@ -14,6 +14,7 @@ from bondengine.pricing.reference import (
     dirty_price_derivative,
     price_from_clean,
     price_from_yield,
+    risk_measures,
     solve_yield,
 )
 from bondengine.projection import project
@@ -114,3 +115,16 @@ def test_one_day_30_360_stub_prices():
 def test_clean_is_exactly_what_was_quoted(gs2033):
     r = price_from_clean(gs2033, date(2024, 4, 24), Decimal("98.7654"), WEEKEND_ONLY)
     assert r.clean_price == Decimal("98.7654") and r.dirty_price == r.clean_price + r.accrued
+
+
+@pytest.mark.parametrize("bad", [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity"), 0.07])
+def test_non_finite_or_non_decimal_direct_calls_raise(gs2033, bad):
+    p = project(gs2033, date(2024, 4, 24), WEEKEND_ONLY)
+    with pytest.raises(YieldNotFound):
+        dirty_price(p, bad)  # type: ignore[arg-type]
+    with pytest.raises(YieldNotFound):
+        dirty_price_derivative(p, bad)  # type: ignore[arg-type]
+    with pytest.raises(YieldNotFound):
+        risk_measures(p, bad)  # type: ignore[arg-type]
+    with pytest.raises(YieldNotFound):
+        solve_yield(p, bad)  # type: ignore[arg-type]

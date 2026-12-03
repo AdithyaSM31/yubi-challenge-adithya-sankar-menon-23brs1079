@@ -17,9 +17,15 @@ _INITIAL_GUESS = Decimal("0.07")
 _MAX_ITER = 200
 
 
+def _validate_yield_input(y: Decimal) -> None:
+    if not isinstance(y, Decimal) or not y.is_finite():
+        raise YieldNotFound(f"Non-finite yield: {y}")
+
+
 def _price_and_deriv(proj: Projection, y: Decimal) -> tuple[Decimal, Decimal]:
     if not proj.amounts:
         raise YieldNotFound("no cash flows")
+    _validate_yield_input(y)
     g = Decimal(proj.base)
     factor = Decimal(1) + y / g
     if factor <= 0:
@@ -37,6 +43,7 @@ def _price_and_deriv(proj: Projection, y: Decimal) -> tuple[Decimal, Decimal]:
 def dirty_price(proj: Projection, y: Decimal) -> Decimal:
     if not proj.amounts:
         raise YieldNotFound("no cash flows")
+    _validate_yield_input(y)
     with engine_context():
         g = Decimal(proj.base)
         factor = Decimal(1) + y / g
@@ -57,7 +64,7 @@ def dirty_price_derivative(proj: Projection, y: Decimal) -> Decimal:
 def solve_yield(proj: Projection, dirty: Decimal) -> Decimal:
     if not proj.amounts:
         raise YieldNotFound("no cash flows")
-    if not dirty.is_finite():
+    if not isinstance(dirty, Decimal) or not dirty.is_finite():
         raise YieldNotFound(f"Non-finite dirty price: {dirty}")
 
     with engine_context():
@@ -104,6 +111,7 @@ def solve_yield(proj: Projection, dirty: Decimal) -> Decimal:
 def risk_measures(proj: Projection, y: Decimal) -> RiskMeasures:
     if not proj.amounts:
         raise YieldNotFound("no cash flows")
+    _validate_yield_input(y)
     with engine_context():
         g = Decimal(proj.base)
         factor = Decimal(1) + y / g
