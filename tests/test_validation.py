@@ -1,5 +1,5 @@
 import dataclasses
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -107,6 +107,11 @@ def test_amortization_total_exactly_100_allowed(gs2033):
         {"call_schedule": ((date(2033, 7, 24), Decimal("100")),)},
         {"call_schedule": ((date(2030, 7, 24), Decimal("100")), (date(2028, 7, 24), Decimal("100")))},
         {"call_schedule": ((date(2028, 7, 24), Decimal("NaN")),)},
+        {"coupon_rate": Decimal("sNaN")},
+        {"issue_date": datetime(2023, 7, 24)},
+        {"maturity_date": datetime(2033, 7, 24)},
+        {"amortization": ((datetime(2028, 7, 24), Decimal("10")),)},
+        {"call_schedule": ((datetime(2028, 7, 24), Decimal("100")),)},
     ],
     ids=[
         "frequency_bool",
@@ -123,6 +128,11 @@ def test_amortization_total_exactly_100_allowed(gs2033):
         "call_at_maturity",
         "call_unsorted",
         "call_nan",
+        "coupon_snan",
+        "issue_date_datetime",
+        "maturity_date_datetime",
+        "amort_date_datetime",
+        "call_date_datetime",
     ],
 )
 def test_additional_invalid_edge_cases(gs2033, change):

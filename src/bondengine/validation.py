@@ -23,9 +23,9 @@ def validate_term_sheet(term: TermSheet) -> None:
             f"frequency: must be one of 1, 2, 4, 12 (got {term.frequency!r})"
         )
 
-    if not isinstance(term.issue_date, date):
+    if type(term.issue_date) is not date:
         raise InvalidTermSheet(f"issue_date: must be a date (got {term.issue_date!r})")
-    if not isinstance(term.maturity_date, date):
+    if type(term.maturity_date) is not date:
         raise InvalidTermSheet(f"maturity_date: must be a date (got {term.maturity_date!r})")
 
     i = term.issue_date
@@ -52,7 +52,7 @@ def validate_term_sheet(term: TermSheet) -> None:
     total_amort = Decimal("0")
     prev_amort_date: date | None = None
     for amort_date, amount in term.amortization:
-        if not isinstance(amort_date, date) or not (i < amort_date < m):
+        if type(amort_date) is not date or not (i < amort_date < m):
             raise InvalidTermSheet(
                 f"amortization: date must be strictly between issue_date and maturity_date (got {amort_date!r})"
             )
@@ -74,7 +74,7 @@ def validate_term_sheet(term: TermSheet) -> None:
 
     prev_call_date: date | None = None
     for call_date, price in term.call_schedule:
-        if not isinstance(call_date, date) or not (i < call_date < m):
+        if type(call_date) is not date or not (i < call_date < m):
             raise InvalidTermSheet(
                 f"call_schedule: date must be strictly between issue_date and maturity_date (got {call_date!r})"
             )
