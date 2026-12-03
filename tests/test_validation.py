@@ -58,6 +58,17 @@ BAD = {
     "amort_at_maturity":    {"amortization": ((date(2033, 7, 24), Decimal("10")),)},
     "call_price_zero":      {"call_schedule": ((date(2028, 7, 24), Decimal("0")),)},
     "call_after_maturity":  {"call_schedule": ((date(2034, 1, 24), Decimal("100")),)},
+    "day_count_unknown_str":  {"day_count": "ACT/999"},
+    "day_count_none":         {"day_count": None},
+    "yield_conv_bad":         {"yield_convention": "CONTINUOUS"},
+    "payment_conv_bad":       {"payment_convention": "NEAREST"},
+    "maturity_conv_none":     {"maturity_convention": None},
+    "calendar_empty":         {"calendar": ""},
+    "eom_not_bool":           {"end_of_month": "yes"},
+    "amort_triple":           {"amortization": ((date(2028, 7, 24), Decimal("10"), 1),)},
+    "amort_bare_date":        {"amortization": (date(2028, 7, 24),)},
+    "call_single":            {"call_schedule": ((date(2028, 7, 24),),)},
+    "amort_exactly_100":      {"amortization": ((date(2028, 7, 24), Decimal("100")),)},
 }
 
 
@@ -82,10 +93,10 @@ def test_100_years_from_feb29_boundary(gs2033):
         )
 
 
-def test_amortization_total_exactly_100_allowed(gs2033):
+def test_amortization_total_below_100_allowed(gs2033):
     t = dataclasses.replace(
         gs2033,
-        amortization=((date(2028, 7, 24), Decimal("50")), (date(2030, 7, 24), Decimal("50"))),
+        amortization=((date(2028, 7, 24), Decimal("50")), (date(2030, 7, 24), Decimal("49"))),
     )
     validate_term_sheet(t)
 
@@ -112,6 +123,12 @@ def test_amortization_total_exactly_100_allowed(gs2033):
         {"maturity_date": datetime(2033, 7, 24)},
         {"amortization": ((datetime(2028, 7, 24), Decimal("10")),)},
         {"call_schedule": ((datetime(2028, 7, 24), Decimal("100")),)},
+        {"calendar": None},
+        {"calendar": "   "},
+        {"end_of_month": 1},
+        {"amortization": None},
+        {"call_schedule": None},
+        {"amortization": ((date(2028, 7, 24), Decimal("50")), (date(2030, 7, 24), Decimal("50")))},
     ],
     ids=[
         "frequency_bool",
@@ -133,6 +150,12 @@ def test_amortization_total_exactly_100_allowed(gs2033):
         "maturity_date_datetime",
         "amort_date_datetime",
         "call_date_datetime",
+        "calendar_none",
+        "calendar_whitespace",
+        "eom_int_1",
+        "amort_none",
+        "call_none",
+        "amort_two_tranches_sum_100",
     ],
 )
 def test_additional_invalid_edge_cases(gs2033, change):

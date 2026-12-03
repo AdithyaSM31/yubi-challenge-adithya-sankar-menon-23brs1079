@@ -3,7 +3,12 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from bondengine.domain import TermSheet
+from bondengine.domain import (
+    BusinessDayConvention,
+    DayCount,
+    TermSheet,
+    YieldConvention,
+)
 from bondengine.errors import InvalidTermSheet
 
 _VALID_FREQUENCIES = frozenset({1, 2, 4, 12})
@@ -39,6 +44,30 @@ def validate_term_sheet(term: TermSheet) -> None:
             f"maturity_date: tenor must be <= 100 years from issue_date {i} (got {m})"
         )
 
+    if not isinstance(term.day_count, DayCount):
+        raise InvalidTermSheet(f"day_count: must be a DayCount (got {term.day_count!r})")
+
+    if not isinstance(term.yield_convention, YieldConvention):
+        raise InvalidTermSheet(
+            f"yield_convention: must be a YieldConvention (got {term.yield_convention!r})"
+        )
+
+    if not isinstance(term.payment_convention, BusinessDayConvention):
+        raise InvalidTermSheet(
+            f"payment_convention: must be a BusinessDayConvention (got {term.payment_convention!r})"
+        )
+
+    if not isinstance(term.maturity_convention, BusinessDayConvention):
+        raise InvalidTermSheet(
+            f"maturity_convention: must be a BusinessDayConvention (got {term.maturity_convention!r})"
+        )
+
+    if not isinstance(term.calendar, str) or not term.calendar.strip():
+        raise InvalidTermSheet(f"calendar: must be a non-empty string (got {term.calendar!r})")
+
+    if type(term.end_of_month) is not bool:
+        raise InvalidTermSheet(f"end_of_month: must be a bool (got {term.end_of_month!r})")
+
     if type(term.settlement_lag) is not int or not (0 <= term.settlement_lag <= 5):
         raise InvalidTermSheet(
             f"settlement_lag: must be an integer in [0, 5] (got {term.settlement_lag!r})"
@@ -49,9 +78,19 @@ def validate_term_sheet(term: TermSheet) -> None:
             f"ex_coupon_days: must be an integer in [0, 30] (got {term.ex_coupon_days!r})"
         )
 
+    if not isinstance(term.amortization, tuple):
+        raise InvalidTermSheet(
+            f"amortization: must be a tuple of (date, Decimal) pairs (got {term.amortization!r})"
+        )
+
     total_amort = Decimal("0")
     prev_amort_date: date | None = None
-    for amort_date, amount in term.amortization:
+    for entry in term.amortization:
+        if not isinstance(entry, tuple) or len(entry) != 2:
+            raise InvalidTermSheet(
+                f"amortization: each entry must be (date, Decimal) (got {entry!r})"
+            )
+        amort_date, amount = entry
         if type(amort_date) is not date or not (i < amort_date < m):
             raise InvalidTermSheet(
                 f"amortization: date must be strictly between issue_date and maturity_date (got {amort_date!r})"
@@ -67,13 +106,23 @@ def validate_term_sheet(term: TermSheet) -> None:
         total_amort += amount
         prev_amort_date = amort_date
 
-    if total_amort > Decimal("100"):
+    if total_amort >= Decimal("100"):
         raise InvalidTermSheet(
-            f"amortization: total principal repaid must be <= 100 (got {total_amort})"
+            f"amortization: total principal repaid must be < 100 (got {total_amort})"
+        )
+
+    if not isinstance(term.call_schedule, tuple):
+        raise InvalidTermSheet(
+            f"call_schedule: must be a tuple of (date, Decimal) pairs (got {term.call_schedule!r})"
         )
 
     prev_call_date: date | None = None
-    for call_date, price in term.call_schedule:
+    for entry in term.call_schedule:
+        if not isinstance(entry, tuple) or len(entry) != 2:
+            raise InvalidTermSheet(
+                f"call_schedule: each entry must be (date, Decimal) (got {entry!r})"
+            )
+        call_date, price = entry
         if type(call_date) is not date or not (i < call_date < m):
             raise InvalidTermSheet(
                 f"call_schedule: date must be strictly between issue_date and maturity_date (got {call_date!r})"
