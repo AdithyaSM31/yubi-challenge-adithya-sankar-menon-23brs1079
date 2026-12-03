@@ -318,7 +318,7 @@ def test_amortization_date_not_on_schedule_rejected():
 
 Add to `tests/conftest.py` in this task: `make(issue, maturity, f, c="0.07", dc=DayCount.THIRTY_360_BOND, eom=True, yc=YieldConvention.STREET, ex_coupon_days=0, amortization=())` returning a valid `TermSheet` (`bond_id="T"`); fixture `gs2033` already exists from Task 2, and `close`/`D` come from `tests/helpers.py` (Task 3) for Decimal comparisons where operation order can change the 34th digit.
 
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** per Design decisions 4–6. Principal at final period = 100 − sum(amortization). Notional of a period = 100 − principal paid at earlier `accrual_end`s. **Step 4: Run** → PASS.
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** per Design decisions 4–6. `generate_schedule` first calls `validate_term_sheet(term)` and raises `ValueError` if `cal.name != term.calendar`. Year-fraction reference period: ICMA short stub → `(quasi_start, accrual_end)` where `quasi_start` is the first generated date ≤ issue; every other case → `(accrual_start, accrual_end)`. Principal at final period = 100 − sum(amortization). Notional of a period = 100 − principal paid at earlier `accrual_end`s. **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat: anchor-based schedule generation with stubs, EOM, amortization`. Log any AI drift bug (chained month adds) in `docs/ai-audit-log.md`.
 
 ---

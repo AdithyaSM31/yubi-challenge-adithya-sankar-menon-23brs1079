@@ -168,3 +168,29 @@ def test_date_bounds_raise_value_error_instead_of_overflow():
         WEEKEND_ONLY.add_business_days(date.min, -1)
 
 
+def test_non_frozenset_holidays_or_weekend_rejected():
+    with pytest.raises(ValueError, match="frozenset"):
+        HolidayCalendar("X", {date(2025, 3, 17)})  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="frozenset"):
+        HolidayCalendar("X", frozenset(), {5, 6})  # type: ignore[arg-type]
+
+
+def test_load_calendar_handles_utf8_bom(tmp_path):
+    p = tmp_path / "BOM.csv"
+    p.write_bytes("\ufeffdate,description\n2025-03-17,Holi\n".encode("utf-8"))
+    cal = load_calendar(p, "BOM")
+    assert cal.holidays == frozenset({date(2025, 3, 17)})
+
+
+def test_load_calendars_missing_directory_raises(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        load_calendars(tmp_path / "does_not_exist")
+
+
+def test_load_calendars_reserved_weekend_name_rejected(tmp_path):
+    (tmp_path / "WEEKEND.csv").write_text("date,description\n2025-03-17,Holi\n")
+    with pytest.raises(ValueError, match="WEEKEND"):
+        load_calendars(tmp_path)
+
+
+

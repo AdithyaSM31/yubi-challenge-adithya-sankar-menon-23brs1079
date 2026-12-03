@@ -18,6 +18,14 @@ class HolidayCalendar:
     weekend: frozenset[int] = frozenset({5, 6})  # Monday=0 ... Sunday=6
 
     def __post_init__(self) -> None:
+        if not isinstance(self.holidays, frozenset):
+            raise ValueError(
+                f"holidays must be a frozenset of dates (got {type(self.holidays).__name__})"
+            )
+        if not isinstance(self.weekend, frozenset):
+            raise ValueError(
+                f"weekend must be a frozenset of ints (got {type(self.weekend).__name__})"
+            )
         for h in self.holidays:
             if type(h) is not date:
                 raise ValueError(f"Holiday must be a datetime.date, not {type(h).__name__}: {h!r}")
@@ -99,7 +107,7 @@ def load_calendar(path: Path, name: str) -> HolidayCalendar:
     holidays: set[date] = set()
     header_seen = False
 
-    with path.open("r", encoding="utf-8", newline="") as f:
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
         for lineno, raw_line in enumerate(f, start=1):
             stripped = raw_line.strip()
             if not stripped or stripped.startswith("#"):
@@ -124,7 +132,11 @@ def load_calendar(path: Path, name: str) -> HolidayCalendar:
 
 
 def load_calendars(directory: Path) -> dict[str, HolidayCalendar]:
+    if not directory.is_dir():
+        raise FileNotFoundError(f"Calendar directory does not exist: {directory}")
     calendars: dict[str, HolidayCalendar] = {"WEEKEND": WEEKEND_ONLY}
     for p in sorted(directory.glob("*.csv")):
+        if p.stem == "WEEKEND":
+            raise ValueError(f"Reserved calendar name 'WEEKEND' in {p}")
         calendars[p.stem] = load_calendar(p, p.stem)
     return calendars
