@@ -144,6 +144,19 @@ def test_single_period_short_stub_icma():
     assert close(s[0].coupon, Decimal(100) * Decimal("0.08") * Decimal(97) / (2 * Decimal(183)))
 
 
+def test_icma_stub_convention_pinned_to_quasi_period():
+    # Pin backward quasi-period ICMA stub convention (even on single-period or EOM stubs,
+    # where QuantLib's single-period ActualActual(Bond) heuristic diverges).
+    single = make(date(2024, 3, 10), date(2024, 6, 15), 2, c="0.08", dc=ICMA)
+    s_single = generate_schedule(single, WEEKEND_ONLY)
+    assert s_single[0].ref_start == date(2023, 12, 15)
+
+    eom_stub = make(date(2024, 3, 10), date(2025, 2, 28), 2, c="0.08", dc=ICMA, eom=True)
+    s_eom = generate_schedule(eom_stub, WEEKEND_ONLY)
+    assert s_eom[0].ref_start == date(2024, 2, 29)
+    assert close(s_eom[0].coupon, Decimal(100) * Decimal("0.08") * Decimal(174) / (2 * Decimal(184)))
+
+
 def test_multiple_amortization_steps():
     t = make(
         date(2024, 1, 1),

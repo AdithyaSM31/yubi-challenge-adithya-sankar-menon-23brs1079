@@ -73,6 +73,11 @@ def project(term: TermSheet, settle: date, cal: HolidayCalendar) -> Projection:
         record_date = cur.payment_date - timedelta(days=term.ex_coupon_days)
         is_ex_coupon = settle >= record_date
         if is_ex_coupon:
+            if c == len(periods) - 1:
+                raise SettlementOutOfRange(
+                    f"Settlement date {settle} is in the final period's ex-coupon window "
+                    f"(record_date={record_date})"
+                )
             accrued = accrued - cur.coupon
 
         amounts: list[Decimal] = []
@@ -93,25 +98,29 @@ def project(term: TermSheet, settle: date, cal: HolidayCalendar) -> Projection:
             if denom_w == 0:
                 w = Decimal(0)
             else:
-                num_w = year_fraction(
+                yf_period = year_fraction(
                     term.day_count,
-                    settle,
+                    start_c,
                     end_c,
                     period_start=ref_start_c,
                     period_end=end_c,
                     frequency=term.frequency,
                 )
-                w = num_w / denom_w
+                yf_accrued = year_fraction(
+                    term.day_count,
+                    start_c,
+                    settle,
+                    period_start=ref_start_c,
+                    period_end=end_c,
+                    frequency=term.frequency,
+                )
+                w = (yf_period - yf_accrued) / denom_w
 
             for i in range(c, len(periods)):
                 p = periods[i]
                 if i == c and is_ex_coupon:
-                    if p.principal > 0 and settle < p.payment_date:
-                        amount = p.principal
-                    else:
-                        continue
-                else:
-                    amount = p.coupon + p.principal
+                    continue
+                amount = p.coupon + p.principal
                 amounts.append(amount)
                 exponents.append(Decimal(i - c) + w)
                 payment_dates.append(p.payment_date)
@@ -120,12 +129,8 @@ def project(term: TermSheet, settle: date, cal: HolidayCalendar) -> Projection:
             for i in range(c, len(periods)):
                 p = periods[i]
                 if i == c and is_ex_coupon:
-                    if p.principal > 0 and settle < p.payment_date:
-                        amount = p.principal
-                    else:
-                        continue
-                else:
-                    amount = p.coupon + p.principal
+                    continue
+                amount = p.coupon + p.principal
                 amounts.append(amount)
                 exponents.append(Decimal((p.payment_date - settle).days) / Decimal(365))
                 payment_dates.append(p.payment_date)

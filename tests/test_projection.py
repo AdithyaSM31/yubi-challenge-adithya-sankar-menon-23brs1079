@@ -89,6 +89,13 @@ def test_one_day_30_360_stub_with_zero_day_count_does_not_crash():
     assert p.accrued == 0
 
 
+def test_30_360_settle_on_31st_uses_e_minus_a():
+    t = make(date(2024, 1, 15), date(2026, 1, 15), 2, c="0.08", dc=DayCount.THIRTY_360_BOND)
+    p = project(t, date(2024, 5, 31), WEEKEND_ONLY)
+    # E = 180, A = 30*(5-1) + (31-15) = 136 -> DSC = E - A = 44 (not 45 from yf(settle, end))
+    assert p.exponents[0] == D(44, 180)
+
+
 # ---- ex-coupon (Review Focus 3) ---------------------------------------------
 def test_ex_coupon_window():
     p = project(gs_icma(ex_coupon_days=15), date(2024, 7, 15), WEEKEND_ONLY)
@@ -134,16 +141,13 @@ def test_maturity_paid_early_on_holiday():
             project(t, settle, WEEKEND_ONLY)
 
 
-def test_ex_coupon_final_period_keeps_principal():
+def test_ex_coupon_final_period_raises_settlement_out_of_range():
     t = make(date(2024, 1, 1), date(2025, 1, 1), 1, c="0.10", dc=ICMA, ex_coupon_days=15)
-    p = project(t, date(2024, 12, 20), WEEKEND_ONLY)
-    assert p.amounts == (Decimal("100"),)
-    assert p.payment_dates == (date(2025, 1, 1),)
-    assert len(p.exponents) == 1
-    assert p.accrued < 0
+    with pytest.raises(SettlementOutOfRange):
+        project(t, date(2024, 12, 20), WEEKEND_ONLY)
 
 
-def test_ex_coupon_amortizing_period_keeps_principal():
+def test_ex_coupon_amortizing_period_drops_coupon_and_principal():
     t = make(
         date(2024, 1, 1),
         date(2026, 1, 1),
@@ -154,7 +158,7 @@ def test_ex_coupon_amortizing_period_keeps_principal():
         amortization=((date(2025, 1, 1), Decimal("40")),),
     )
     p = project(t, date(2024, 12, 20), WEEKEND_ONLY)
-    assert p.amounts == (Decimal("40"), Decimal("66"))
+    assert p.amounts == (Decimal("66"),)
     assert p.accrued < 0
 
 
