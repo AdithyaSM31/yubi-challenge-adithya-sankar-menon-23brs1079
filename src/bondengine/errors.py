@@ -14,5 +14,9 @@ class YieldNotFound(BondEngineError):
     """No yield in [Y_MIN, Y_MAX] reproduces the given price."""
 
 
+class SpreadNotFound(BondEngineError):
+    """No z-spread in [Z_MIN, Z_MAX] reproduces the given price."""
+
+
 class UnsupportedConvention(BondEngineError):
     """A valid but unimplemented convention, e.g. a long first stub."""

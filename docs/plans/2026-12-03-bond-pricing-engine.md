@@ -466,41 +466,16 @@ def test_unreachable_price_raises(gs2033, clean):   # Review Focus 2
 ### Task 10: Zero-curve pricing and z-spread
 
 **Files:**
-- Create: `src/bondengine/pricing/curve.py`, `data/sample/curve.csv` (columns `t_years,zero_rate`; e.g. 0.25…30 y pillars, rates 0.064–0.072)
-- Test: `tests/test_curve.py`
+- Create: `src/bondengine/pricing/curve.py`, `data/sample/curve.csv` (columns `t_years,zero_rate`; 11 pillars 0.25…30 y, rates 0.064–0.072, continuously compounded, illustrative)
+- Modify: `src/bondengine/errors.py` (add `SpreadNotFound(BondEngineError)`)
+- Test: `tests/test_curve.py` (26 tests, given in full in the Task 10 hand-off)
 
 **Interfaces:**
-- Consumes: `project`, `year_fraction`, reference solver pattern.
-- Produces: `ZeroCurve(pillars: tuple[tuple[Decimal, Decimal], ...])` with `zero_rate(t: Decimal) -> Decimal` and `discount(t: Decimal) -> Decimal` (constructor raises `ValueError` unless `t` strictly increasing and `> 0`); `price_from_curve(term, settle, curve, cal, z_spread: Decimal = Decimal(0)) -> Decimal` (dirty); `solve_z_spread(term, settle, clean: Decimal, curve, cal) -> Decimal`.
+- Consumes: `project` (amounts, payment dates, accrued), `engine_context`.
+- Produces: `Z_MIN = Decimal("-0.10")`, `Z_MAX = Decimal("5")`; frozen `ZeroCurve(pillars: tuple[tuple[Decimal, Decimal], ...])` — constructor raises `ValueError` unless pillars is a non-empty tuple of `(t, r)` pairs of finite `Decimal`s with `t > 0` strictly increasing; `zero_rate(t: Decimal) -> Decimal` (`ValueError` for non-Decimal, non-finite or negative `t`); `discount(t) = exp(−r(t)·t)`; `price_from_curve(term, settle, curve, cal, z_spread: Decimal = Decimal(0)) -> Decimal` (dirty); `solve_z_spread(term, settle, clean: Decimal, curve, cal) -> Decimal` (raises `SpreadNotFound` for clean ≤ 0, non-finite, or unreachable).
 
-- [ ] **Step 1: Write failing tests:**
-
-```python
-def test_log_linear_interpolation():
-    c = ZeroCurve(((Decimal(1), Decimal("0.06")), (Decimal(2), Decimal("0.07"))))
-    assert c.zero_rate(Decimal("1.5")) == Decimal("0.10") / Decimal("1.5")
-    assert c.zero_rate(Decimal("0.5")) == Decimal("0.06") and c.zero_rate(Decimal(5)) == Decimal("0.07")
-
-def test_flat_curve_equals_xirr_yield():
-    t = make(issue=date(2024,1,1), maturity=date(2031,1,1), f=1, c="0.09",
-             dc=DayCount.ACT_ACT_SEBI, yc=YieldConvention.XIRR)
-    s = date(2025,5,20)
-    flat = ZeroCurve(((Decimal(1), Decimal("1.07").ln()),))
-    assert abs(price_from_curve(t, s, flat, WEEKEND_ONLY) - dirty_price(project(t, s, WEEKEND_ONLY), Decimal("0.07"))) < Decimal("1e-25")
-
-@given(settled_bonds(), st.decimals("-0.01", "0.05", places=4))
-def test_z_spread_round_trip(bond, z):
-    t, s = bond
-    curve = ZeroCurve(((Decimal("0.5"), Decimal("0.065")), (Decimal(10), Decimal("0.072"))))
-    clean = price_from_curve(t, s, curve, WEEKEND_ONLY, z) - project(t, s, WEEKEND_ONLY).accrued
-    assert abs(solve_z_spread(t, s, clean, curve, WEEKEND_ONLY) - z) < Decimal("1e-20")
-
-def test_invalid_curve_rejected():
-    with pytest.raises(ValueError):
-        ZeroCurve(((Decimal(2), Decimal("0.07")), (Decimal(1), Decimal("0.06"))))
-```
-
-- [ ] **Step 2–4:** Run → FAIL; implement per Design decision 15 (curve time = ACT/365F from settle to **payment** date); run → PASS.
+- [ ] **Step 1: Write failing tests:** interpolation linear in `r·t`, exact pillars, flat extrapolation both ends, `discount = exp(−rt)`, piecewise-flat forwards, 11 invalid curves, 3 bad times, flat `ln(1.07)` curve equals XIRR price at 7% (`1e-25`) and gives z = 0 for the XIRR clean price, z is a parallel shift of the curve, Hypothesis z round trip (`1e-20`) and strict monotonicity, unreachable / zero / negative / NaN / inf / float clean → `SpreadNotFound`, domain-edge prices solve to exactly `Z_MIN`/`Z_MAX` (settle on issue date so accrued = 0 — at `Z_MAX` a mid-period clean price goes negative), `data/sample/curve.csv` builds a valid curve.
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** per Design decision 15. Curve time `tᵢ = (payment_dateᵢ − settle).days / 365` (ACT/365F to the **payment** date, exactly XIRR's exponent). `P(z) = Σ aᵢ · DF(tᵢ) · qⁿⁱ` with `q = exp(−z/365)` and `nᵢ` the integer day count: one `exp` per solver step and integer powers instead of one `exp` per flow. `DF(tᵢ)` computed once per solve. Solver = the reference pattern (bracket `[Z_MIN, Z_MAX]`, start 0, Newton with bisection fallback, `|Δz| < 1e-28`, 200 iterations, edges return exactly). Prototype: 5,000 random round trips with z ∈ [−5%, 50%], max error 3.6e-31; full test file 1.9 s under `ci`. **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat: zero-curve pricing and z-spread solver`.
 
 ---
