@@ -6,10 +6,17 @@ import pytest
 from hypothesis import settings
 
 from bondengine.domain import DayCount, TermSheet
+from bondengine.precision import engine_context
 
 settings.register_profile("dev", max_examples=100, deadline=None, derandomize=True)
 settings.register_profile("ci", max_examples=300, deadline=None, derandomize=True)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "dev"))
+
+
+@pytest.fixture(autouse=True)
+def _decimal_context():
+    with engine_context():
+        yield
 
 
 @pytest.fixture
