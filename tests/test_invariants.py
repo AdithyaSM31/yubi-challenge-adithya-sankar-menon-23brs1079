@@ -7,19 +7,15 @@ from bondengine.calendar import WEEKEND_ONLY
 from bondengine.pricing.reference import dirty_price, price_from_yield, solve_yield
 from bondengine.projection import project
 from bondengine.schedule import generate_schedule
-from helpers import close
+from helpers import close, sensitive
 from strategies import regular_bonds, settled_bonds, term_sheets, yields
-
-
-def _sensitive(p):
-    return any(a > 0 and e > 0 for a, e in zip(p.amounts, p.exponents))
 
 
 @given(settled_bonds(), yields())
 def test_yield_price_round_trip(bond, y):
     t, s = bond
     p = project(t, s, WEEKEND_ONLY)
-    assume(_sensitive(p))
+    assume(sensitive(p))
     assert abs(solve_yield(p, dirty_price(p, y)) - y) < Decimal("1e-20")
 
 
@@ -29,7 +25,7 @@ def test_price_strictly_decreasing_in_yield(bond, y1, y2):
     y1, y2 = sorted((y1, y2))
     t, s = bond
     p = project(t, s, WEEKEND_ONLY)
-    assume(_sensitive(p))
+    assume(sensitive(p))
     assert dirty_price(p, y1) > dirty_price(p, y2)
 
 
@@ -55,7 +51,7 @@ def test_accrued_bounds(bond):
 def test_risk_signs_and_duration_bounds(bond, y):
     t, s = bond
     p = project(t, s, WEEKEND_ONLY)
-    assume(_sensitive(p))
+    assume(sensitive(p))
     k = price_from_yield(t, s, y, WEEKEND_ONLY).risk
     times = [e / p.base for a, e in zip(p.amounts, p.exponents) if a > 0]
     assert k.convexity > 0 and k.modified_duration > 0

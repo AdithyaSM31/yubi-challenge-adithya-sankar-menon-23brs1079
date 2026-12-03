@@ -441,6 +441,7 @@ def test_unreachable_price_raises(gs2033, clean):   # Review Focus 2
   7. `test_determinism`: pricing the same input twice gives `==` results.
 - [ ] **Step 2: Write `tests/test_quantlib_parity.py`** — over `regular_bonds_for_quantlib()` and `yields()`: build `ql.FixedRateBond(0, 100, schedule, [coupon], dc)` with `ql.NullCalendar()`, `ql.Unadjusted`, `ql.DateGeneration.Backward`; day counter `ql.ActualActual(ql.ActualActual.Bond, schedule)` or `ql.Thirty360(ql.Thirty360.BondBasis)`; set `ql.Settings.instance().evaluationDate = settle`. Assert `|ql.BondFunctions.cleanPrice(bond, y, dc, ql.Compounded, freq, settle) − ours.clean_price| < 1e-8` and `|bond.accruedAmount(settle) − ours.accrued| < 1e-10`. QuantLib is not a source of truth for SEBI, ACT/365F or XIRR — those are covered by Tasks 3, 6, 7 hand values.
 - [ ] **Step 3: Run** `uv run pytest tests/test_invariants.py tests/test_quantlib_parity.py -v` → Expected: PASS. If a QuantLib mismatch appears, find which convention differs and write it up in `docs/ai-audit-log.md` **before** changing either side or the tolerance.
+- [ ] **Step 3b: Degenerate case found while designing the invariants** — a 30/360 bond settling on the 30th when its final period ends on the 31st has `E − A = 0`, so its only remaining flow has exponent 0 and the price does not depend on yield. `solve_yield` must raise `YieldNotFound` when `P(Y_MIN) == P(Y_MAX)` (test: `make(2025-01-31, 2025-12-31, 12, 30/360-BOND, eom)` settled 2025-12-30). Property tests `assume` at least one flow with `amount > 0` and `exponent > 0`; Task 9's batch solver returns `NaN`/`False` for the same rows. Hypothesis profiles add `suppress_health_check=[HealthCheck.too_slow]` (strategies build schedules). Whole suite must stay under 60 s with `HYPOTHESIS_PROFILE=ci` (check with `pytest --durations=10`).
 - [ ] **Step 4: Commit** `test: property-based invariants and QuantLib parity`.
 
 ---
@@ -455,33 +456,9 @@ def test_unreachable_price_raises(gs2033, clean):   # Review Focus 2
 - Consumes: `Projection`, reference `dirty_price`, `solve_yield`, `risk_measures`.
 - Produces: `CashflowMatrix(amounts: np.ndarray, exponents: np.ndarray, base: np.ndarray, accrued: np.ndarray)` (shapes `(N,M)`, `(N,M)`, `(N,)`, `(N,)`, float64, zero-padded); `build_matrix(projs: Sequence[Projection]) -> CashflowMatrix`; `batch_dirty_price(m: CashflowMatrix, y: np.ndarray) -> np.ndarray`; `batch_solve_yield(m: CashflowMatrix, dirty: np.ndarray) -> tuple[np.ndarray, np.ndarray]` (yields, converged mask; unreachable → `NaN`, `False`); `batch_risk(m: CashflowMatrix, y: np.ndarray) -> dict[str, np.ndarray]` with keys `macaulay_duration, modified_duration, convexity, dv01, price_yield_elasticity`.
 
-- [ ] **Step 1: Write failing tests:**
-
-```python
-@given(st.lists(settled_bonds(), min_size=1, max_size=40), st.data())
-def test_batch_matches_reference(bonds, data):
-    projs = [project(t, s, WEEKEND_ONLY) for t, s in bonds]
-    ys = [data.draw(yields()) for _ in projs]
-    m = build_matrix(projs)
-    got = batch_dirty_price(m, np.array([float(y) for y in ys]))
-    for g, p, y in zip(got, projs, ys):
-        assert abs(Decimal(g) - dirty_price(p, y)) < Decimal("1e-9")
-    yb, ok = batch_solve_yield(m, got)
-    assert ok.all() and np.max(np.abs(yb - [float(y) for y in ys])) < 1e-10
-
-def test_batch_is_bit_identical_on_rerun(sample_matrix):
-    prices = batch_dirty_price(sample_matrix, np.full(len(sample_matrix.base), 0.07))
-    a = batch_solve_yield(sample_matrix, prices)[0]; b = batch_solve_yield(sample_matrix, prices)[0]
-    assert a.tobytes() == b.tobytes()
-
-def test_unreachable_prices_flagged_not_raised(sample_matrix):   # Review Focus 2
-    y, ok = batch_solve_yield(sample_matrix, np.full(len(sample_matrix.base), 1e6))
-    assert np.isnan(y).all() and not ok.any()
-```
-
-`sample_matrix` fixture (in `tests/test_batch.py`): `build_matrix` over ~20 projections made with `make()` covering every `DayCount`, all four frequencies, both yield conventions and one ex-coupon settlement. Also add `test_batch_risk_matches_reference`, using the same `@given` as the first test: for each of the five `batch_risk` keys, `|batch − reference| < 1e-8` per bond.
-
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** Price: `(m.amounts * (1 + y[:,None]/m.base[:,None]) ** (-m.exponents)).sum(axis=1)`. Solver: keep `lo, hi, y` arrays; each iteration compute `f = P(y) − dirty` and `f'`; Newton candidate; where candidate ∉ `(lo, hi)` use `(lo+hi)/2`; shrink bracket by sign of `f`; freeze converged rows. Check reachability up front: rows with `dirty ∉ [P(Y_MAX), P(Y_MIN)]` are `NaN`/`False`. **Step 4: Run** → PASS.
+- [ ] **Step 0:** move `_sensitive` from `tests/test_invariants.py` to `tests/helpers.py` as `sensitive(p) -> bool` and import it in both files.
+- [ ] **Step 1: Write failing tests** (13, given in full in the Task 9 hand-off): Hypothesis price + yield parity (abs `1e-9` price, `1e-10` yield; insensitive rows must be `NaN`/`False`); Hypothesis risk parity (`1e-8` per key); zero padding and float64 dtypes; bit-identical rerun; unreachable / zero / `NaN` / `inf` prices → `NaN`/`False` (unreachable built as `2·P(Y_MIN)+1` and `P(Y_MAX)/2`, never a magic number: a 100y monthly 15% bond prices at 9.2e6 at Y_MIN, so `1e6` is reachable); domain-edge prices solve to exactly `Y_MIN`/`Y_MAX`; one insensitive row mixed with normal rows; 100-year monthly bonds at `Y_MIN, 0, 0.07, Y_MAX` with *relative* price parity `1e-12` (absolute `1e-9` is impossible at 9e6 in float64); wrong-shape inputs raise `ValueError`; empty batch.
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** `Y_MIN/Y_MAX` = `float()` of the reference constants (one source of truth). Price: `(m.amounts * (1 + y[:,None]/m.base[:,None]) ** (-m.exponents)).sum(axis=1)`. Every public function checks `y.shape == m.base.shape` (a length-1 array would broadcast silently). Solver: up front `p_lo = P(Y_MIN)`, `p_hi = P(Y_MAX)`; solvable rows are `isfinite(dirty) & (p_lo > p_hi) & (p_hi <= dirty <= p_lo)`; `dirty == p_lo` → `Y_MIN`, `== p_hi` → `Y_MAX`, both converged. Others start at 0.07 with `lo, hi` arrays; each iteration `f = P(y) − dirty`, `f'`; shrink bracket by sign of `f`; Newton candidate, bisect where it leaves `(lo, hi)` or `f' == 0`; a row converges when `f == 0` or `|Δy| < 1e-13`; iterate only on active rows; after 100 iterations unconverged rows are `NaN`/`False`. Prototype measured: max 30 iterations, 10k × 1,200-flow solve in 0.7 s. **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat: vectorised batch pricer and solver with reference parity`.
 
 ---
