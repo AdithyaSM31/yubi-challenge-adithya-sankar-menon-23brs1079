@@ -1,4 +1,4 @@
 #!/bin/sh
 set -e
 echo "== Test suite =="
-uv run --frozen pytest -q
+uv run --frozen --no-sync pytest -q
