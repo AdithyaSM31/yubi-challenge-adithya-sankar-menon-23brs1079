@@ -145,7 +145,16 @@ def test_icma_invalid_frequency_and_end_after_period_end():
     with pytest.raises(ValueError):
         year_fraction(ICMA, date(2024, 1, 24), date(2024, 4, 24), date(2024, 1, 24), date(2024, 7, 24), 0)
     with pytest.raises(ValueError):
+        year_fraction(ICMA, date(2024, 1, 24), date(2024, 4, 24), date(2024, 1, 24), date(2024, 7, 24), True)
+    with pytest.raises(ValueError):
+        year_fraction(ICMA, date(2024, 1, 24), date(2024, 4, 24), date(2024, 1, 24), date(2024, 7, 24), 1.5)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
         year_fraction(ICMA, date(2024, 1, 24), date(2024, 7, 25), date(2024, 1, 24), date(2024, 7, 24), 2)
+
+
+def test_isda_max_year_9999_does_not_overflow():
+    yf = year_fraction(ISDA, date(9999, 1, 1), date(9999, 12, 31))
+    assert yf == D(364, 365)
 
 
 def test_sebi_century_non_leap_vs_leap():

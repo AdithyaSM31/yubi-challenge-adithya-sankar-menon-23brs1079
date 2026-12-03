@@ -48,8 +48,8 @@ def year_fraction(
     if dc == DayCount.ACT_ACT_ICMA:
         if period_start is None or period_end is None or frequency is None:
             raise ValueError("ACT/ACT-ICMA requires period_start, period_end, and frequency")
-        if frequency <= 0:
-            raise ValueError(f"frequency must be positive (got {frequency})")
+        if type(frequency) is not int or frequency <= 0:
+            raise ValueError(f"frequency must be a positive int (got {frequency!r})")
         if period_end < period_start:
             raise ValueError(f"period_end ({period_end}) must not be before period_start ({period_start})")
         if start < period_start or end > period_end:
@@ -89,7 +89,7 @@ def year_fraction(
                 total = Decimal(0)
                 cur = start
                 for year in range(start.year, end.year + 1):
-                    seg_end = min(end, date(year + 1, 1, 1))
+                    seg_end = end if year == end.year else date(year + 1, 1, 1)
                     seg_days = (seg_end - cur).days
                     if seg_days:
                         denom = 366 if calendar.isleap(year) else 365
