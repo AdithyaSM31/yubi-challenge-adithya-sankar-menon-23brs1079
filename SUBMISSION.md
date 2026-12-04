@@ -10,9 +10,13 @@ The engine provides deterministic fixed-income pricing, yield solving, risk anal
 
 ## 2. Solution Approach with usecase
 
-A back-office user places `termsheets.json`, `quotes.csv`, and an optional `curve.csv` in a directory and runs `docker compose up --build` (or `bondengine run`), receiving `results.csv`, `rejections.csv`, and `report.json`. Two key design choices govern the workflow:
-- **Dual-engine parity**: A 34-digit `Decimal` reference engine is the mathematical source of truth, while a vectorized `float64` NumPy engine provides throughput; every `run` and `bench` pass verifies parity to `1e-9`.
-- **Per-row isolation**: Validation and pricing errors emit per-row entries in `rejections.csv` instead of aborting the batch.
+1. Put `termsheets.json`, `quotes.csv` and an optional `curve.csv` in a folder.
+2. Run `docker compose up --build` (bundled sample) or the README's `docker compose run` command (any mounted folder).
+3. Read `results.csv` (prices, yields, risk, z-spread, yield-to-worst), `rejections.csv` and `report.json`.
+
+Trade-offs:
+- **Dual-engine parity**: a 34-digit `Decimal` reference engine is the mathematical source of truth, while a vectorized `float64` NumPy engine provides throughput; every `run` and `bench` verifies parity to `1e-9`.
+- **Per-row isolation**: invalid rows go to `rejections.csv` instead of aborting the batch.
 
 ## 3. User Interface Design
 

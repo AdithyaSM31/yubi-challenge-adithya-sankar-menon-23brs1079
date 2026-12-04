@@ -9,6 +9,22 @@ This single command builds the pinned container and runs `scripts/run_all.sh`:
 2. Prices the sample portfolio in `data/sample` and verifies batch-vs-reference parity.
 3. Runs the 10,000-bond synthetic benchmark and writes `out/benchmark.json`. A warm `docker compose up --build` takes about 40 s; a no-cache build adds about 70 s.
 
+## Run on your own data
+
+Put `termsheets.json`, `quotes.csv` and optionally `curve.csv` (formats below) in a folder such as `mydata/`, then run (bash or PowerShell):
+
+```sh
+docker compose run --build --rm -v "${PWD}/mydata:/data:ro" engine uv run --frozen --no-sync python -m bondengine run --data /data --out out
+```
+
+Results go to `out/`. Term sheets can use the `WEEKEND` or `IN_SAMPLE` calendar. For other calendars, add `mydata/calendars/<NAME>.csv` (copy `IN_SAMPLE.csv` there too if you use it) and append `--calendars /data/calendars`.
+
+Stress run at any size (100,000 bonds took 78 s in Docker):
+
+```sh
+docker compose run --build --rm engine uv run --frozen --no-sync python -m bondengine bench --n 100000 --seed 7 --out out
+```
+
 ## Prerequisites
 
 - **Docker** with **Docker Compose v2**. Nothing else is required on the host.
