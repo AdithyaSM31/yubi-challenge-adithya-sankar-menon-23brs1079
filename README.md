@@ -15,9 +15,9 @@ This single command builds the pinned container and runs `scripts/run_all.sh`:
 
 ## Outputs (`out/`)
 
-- `results.csv`: One row per priced quote with columns `row_id`, `bond_id`, `settlement_date`, `quote_type`, `clean_price`, `dirty_price`, `accrued`, `yield_pct`, `macaulay_duration`, `modified_duration`, `convexity`, `dv01`, `price_yield_elasticity`, `z_spread_bp`.
+- `results.csv`: One row per priced quote with columns `row_id`, `bond_id`, `settlement_date`, `quote_type`, `clean_price`, `dirty_price`, `accrued`, `yield_pct`, `macaulay_duration`, `modified_duration`, `convexity`, `dv01`, `price_yield_elasticity`, `z_spread_bp`, `ytw_pct`, `workout_date`.
 - `rejections.csv`: Per-record rejections with columns `stage` (`termsheet`, `quote`, `pricing`), `record_id`, `reason`.
-- `report.json`: Run summary including counts, `curve_loaded`, `max_abs_price_diff`, `max_abs_yield_diff`, `batch_unconverged`, `parity_tolerance` (`1e-9`), and `parity_ok`.
+- `report.json`: Run summary including counts, `ytw_failures`, `curve_loaded`, `max_abs_price_diff`, `max_abs_yield_diff`, `batch_unconverged`, `parity_tolerance` (`1e-9`), and `parity_ok`.
 - `benchmark.json`: Stage timings, throughput (`bonds_per_s_price`, `bonds_per_s_yield`), reference `p50`/`p99` latency, and parity metrics for `n=10000`.
 
 ### Exit Codes
@@ -54,6 +54,7 @@ flowchart LR
 - `pricing/reference.py`: 34-digit `Decimal` pricer, safeguarded Newton-Raphson yield solver, and analytical risk measures.
 - `pricing/batch.py`: Zero-padded `float64` `CashflowMatrix` with vectorized pricer, active-row Newton solver, and risk measures.
 - `pricing/curve.py`: Log-linear `ZeroCurve` interpolation and continuously-compounded z-spread solver.
+- `pricing/workout.py`: Yield-to-call and yield-to-worst solver across open call dates and maturity.
 - `io.py`: Strict JSON/CSV loaders (`parse_float=Decimal`, `parse_constant=Decimal`) and `ROUND_HALF_EVEN` LF writers.
 - `synth.py`: Deterministic synthetic portfolio generator (`random.Random(seed)`).
 - `bench.py`: End-to-end 10,000-bond benchmark harness with `p50`/`p99` reference latency sampling.
@@ -90,7 +91,7 @@ uv run python -m bondengine bench --n 10000 --seed 7 --out out
 
 - No long first stubs or odd last periods (short first stubs are supported).
 - Fixed-rate and zero-coupon bonds only; no floating-rate or inflation-linked coupons.
-- `call_schedule` is parsed and validated, but yield-to-call is not implemented.
+- Calls fall on coupon dates only, call prices are % of outstanding principal, a call inside its ex-coupon window is skipped, and yield-to-worst is not an option-adjusted spread (there's no rate model).
 - `data/calendars/IN_SAMPLE.csv` is an illustrative fixed-date holiday calendar covering 2024–2027 only.
 - All prices and amortization amounts are per 100 of original face value.
 - Single-period `ACT/ACT-ICMA` short stubs use the backward quasi-coupon period (`ref_start`), which intentionally differs from QuantLib's heuristic and is pinned by tests.

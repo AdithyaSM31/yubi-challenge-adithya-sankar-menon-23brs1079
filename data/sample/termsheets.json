@@ -17,6 +17,9 @@
    "coupon_rate": 0.0685, "frequency": 2, "day_count": "ACT/ACT-ICMA", "end_of_month": true},
   {"bond_id": "QNOTE-725-2027", "issue_date": "2025-10-15", "maturity_date": "2027-10-15",
    "coupon_rate": 0.0725, "frequency": 4, "day_count": "ACT/360", "payment_convention": "MODIFIED_FOLLOWING"},
+  {"bond_id": "CALL-860-2031", "issue_date": "2024-06-15", "maturity_date": "2031-06-15",
+   "coupon_rate": 0.086, "frequency": 2, "day_count": "30/360-BOND", "calendar": "IN_SAMPLE",
+   "call_schedule": [["2028-06-15", 101], ["2029-06-15", 100.5]]},
   {"bond_id": "BAD-DAYCOUNT", "issue_date": "2025-01-01", "maturity_date": "2030-01-01",
    "coupon_rate": 0.08, "frequency": 2, "day_count": "ACT/999"}
 ]

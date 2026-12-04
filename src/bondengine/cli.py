@@ -18,6 +18,7 @@ from bondengine.precision import engine_context
 from bondengine.pricing.batch import batch_dirty_price, batch_solve_yield, build_matrix
 from bondengine.pricing.curve import solve_z_spread
 from bondengine.pricing.reference import is_yield_sensitive, price_from_clean, price_from_yield
+from bondengine.pricing.workout import yield_to_worst
 from bondengine.projection import project, settlement_date
 
 _PARITY_TOLERANCE = 1e-9
@@ -43,6 +44,7 @@ def _run_cmd(args: argparse.Namespace) -> int:
     projs: list[Projection] = []
     pricing_rejections: list[Rejection] = []
     z_spread_failures = 0
+    ytw_failures = 0
 
     with engine_context():
         for q in quotes:
@@ -73,12 +75,20 @@ def _run_cmd(args: argparse.Namespace) -> int:
                     z_spread = None
                     z_spread_failures += 1
 
+            ytw = None
+            try:
+                ytw = yield_to_worst(term, settle, res.clean_price, cal)
+            except BondEngineError:
+                ytw = None
+                ytw_failures += 1
+
             results.append(
                 QuoteResult(
                     row_id=q.row_id,
                     quote_type=q.quote_type,
                     result=res,
                     z_spread=z_spread,
+                    ytw=ytw,
                 )
             )
             projs.append(proj)
@@ -131,6 +141,7 @@ def _run_cmd(args: argparse.Namespace) -> int:
         "priced_quotes": len(results),
         "rejected_quotes": len(q_rejections) + len(pricing_rejections),
         "z_spread_failures": z_spread_failures,
+        "ytw_failures": ytw_failures,
         "curve_loaded": curve is not None,
         "max_abs_price_diff": max_abs_price_diff,
         "max_abs_yield_diff": max_abs_yield_diff,
@@ -142,7 +153,7 @@ def _run_cmd(args: argparse.Namespace) -> int:
     all_rejections = [*ts_rejections, *q_rejections, *pricing_rejections]
     write_results(out_dir, results, all_rejections, report)
 
-    print(f"{'row':<6} {'bond':<16} {'type':<6} {'clean':>10} {'yield%':>9} {'mod_dur':>9} {'z_bp':>9}")
+    print(f"{'row':<6} {'bond':<16} {'type':<6} {'clean':>10} {'yield%':>9} {'ytw%':>9} {'mod_dur':>9} {'z_bp':>9}")
     with engine_context():
         q4 = Decimal("0.0001")
         q6 = Decimal("0.000001")
@@ -151,6 +162,11 @@ def _run_cmd(args: argparse.Namespace) -> int:
             r = qr.result
             clean_s = str(r.clean_price.quantize(q4, rounding=ROUND_HALF_EVEN))
             yield_s = str((r.yield_ * Decimal(100)).quantize(q4, rounding=ROUND_HALF_EVEN))
+            ytw_s = (
+                "-"
+                if qr.ytw is None
+                else str((qr.ytw.yield_ * Decimal(100)).quantize(q4, rounding=ROUND_HALF_EVEN))
+            )
             dur_s = str(r.risk.modified_duration.quantize(q6, rounding=ROUND_HALF_EVEN))
             z_s = (
                 "-"
@@ -159,7 +175,7 @@ def _run_cmd(args: argparse.Namespace) -> int:
             )
             print(
                 f"{qr.row_id:<6} {r.bond_id:<16} {qr.quote_type:<6} "
-                f"{clean_s:>10} {yield_s:>9} {dur_s:>9} {z_s:>9}"
+                f"{clean_s:>10} {yield_s:>9} {ytw_s:>9} {dur_s:>9} {z_s:>9}"
             )
 
     status = "OK" if parity_ok else "FAIL"

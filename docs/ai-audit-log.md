@@ -11,3 +11,4 @@ Tools used: Claude / Gemini coding assistants
 | 2026-12-04 | Wrote a test that solved a mid-period bond priced at `Z_MAX`. | Clean price came out negative and was correctly rejected. | Settle on the issue date, where accrued is 0. |
 | 2026-12-04 | Quoted the amortizing sample bond at `99.50` after 30 of its face had been repaid. | The sample run rejected it as out of reach. | Prices are per 100 of original face, so `69.80`. |
 | 2026-12-04 | The 83x discounting speed-up only handled unit-spaced exponents. | Benchmark reference p99 was 622 ms; XIRR solves took 381 ms. | Use `q ** days` when exponents are exactly `days / 365`, giving ~26 ms. |
+| 2026-12-04 | The YTW spec failed the whole row when any call yield was out of reach. | In a sweep of 1,500 callable bonds, 31 failed on calls whose yield was above 500%, which can never be the worst. | Skip calls above `Y_MAX`, but still fail below `Y_MIN`. |

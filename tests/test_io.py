@@ -139,6 +139,7 @@ def test_write_results_rounds_half_even_and_uses_lf(tmp_path, gs2033):
     assert cols["yield_pct"] == "7.1800" and cols["z_spread_bp"] == "12.35"
     assert cols["clean_price"] == str(r.clean_price.quantize(Decimal("0.0001")))
     assert cols["settlement_date"] == "2026-12-04" and second.endswith(",")
+    assert header.endswith(",z_spread_bp,ytw_pct,workout_date") and second.endswith(",,,")
     rej = (tmp_path / "out" / "rejections.csv").read_text(encoding="utf-8").splitlines()
     assert rej == ["stage,record_id,reason", 'quote,q9,"bad, ""quoted"" reason"']
     assert json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8")) == {"priced_quotes": 2}

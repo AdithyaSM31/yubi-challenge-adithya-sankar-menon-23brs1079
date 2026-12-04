@@ -109,8 +109,16 @@ class Rejection:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkoutYield:
+    workout_date: date
+    redemption_price: Decimal
+    yield_: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class QuoteResult:
     row_id: str
     quote_type: str
     result: PricingResult
     z_spread: Decimal | None   # None if there is no curve, or the spread can't be solved
+    ytw: WorkoutYield | None = None

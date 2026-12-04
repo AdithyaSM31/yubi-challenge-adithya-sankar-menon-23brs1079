@@ -534,11 +534,21 @@ def test_unreachable_price_raises(gs2033, clean):   # Review Focus 2
 
 ### Task 13 (stretch): Callable bonds — yield-to-call and yield-to-worst
 
-**Files:** Modify `src/bondengine/pricing/reference.py`, `src/bondengine/domain.py` (`PricingResult.yield_to_worst: Decimal | None = None`); Test `tests/test_callable.py`.
+**Files:**
+- Create: `src/bondengine/pricing/workout.py`, `tests/test_workout.py` (15)
+- Modify: `domain.py` (`WorkoutYield`, `QuoteResult.ytw`), `schedule.py` (call-date check), `projection.py` (`redeem_at`), `io.py` (2 columns), `cli.py` (YTW per row, `ytw_failures`, `ytw%` column), `data/sample/termsheets.json` + `quotes.csv` (CALL-860-2031, q28–q30), `tests/test_quantlib_parity.py` (+1), `tests/test_cli.py`, `tests/test_io.py`, README, SUBMISSION §4, audit log
 
-**Interfaces:** Produces `yield_to_worst(term, settle, clean, cal) -> tuple[Decimal, date]` — for each call date after settlement, truncate the projection at that date with redemption = call price, solve; return the minimum together with maturity's YTM and the workout date.
+**Decisions (prototype-verified):** calls are on coupon dates only (same rule as amortization; checked in `generate_schedule`, so an off-grid call is a `termsheet` rejection). Call price is % of **outstanding** principal: redemption at the call = `(notional − scheduled principal) × price / 100` on top of that period's coupon and scheduled principal. A call is open at `settle` iff projecting to it succeeds (already passed, or settle in its ex-coupon window → skipped). A call whose yield would be above `Y_MAX` is left out (it can never be the worst, since the maturity yield solved); a call yield below `Y_MIN` raises `YieldNotFound("call <date>: …")`. YTW tie → earlier date. Batch engine and parity are unchanged (YTM only).
 
-- [ ] Tests: non-callable → YTW == YTM, workout = maturity; premium bond callable at 100 → YTW < YTM, workout = first call; discount bond → workout = maturity. Implement, run, commit `feat: yield-to-worst for callable bonds`.
+**Interfaces:**
+- `domain.WorkoutYield(workout_date: date, redemption_price: Decimal, yield_: Decimal)`; `QuoteResult.ytw: WorkoutYield | None = None` (last field).
+- `projection.project(term, settle, cal, redeem_at: tuple[date, Decimal] | None = None)`: truncate the schedule at the period whose `accrual_end == date` (not the last); otherwise `InvalidTermSheet("redeem_at: …")`.
+- `pricing.workout.yields_to_workout(term, settle, clean, cal) -> tuple[WorkoutYield, ...]` (open calls in date order, then maturity at 100) and `yield_to_worst(...) -> WorkoutYield`.
+- `results.csv` gains `ytw_pct` (4 dp) and `workout_date` after `z_spread_bp`; `report.json` gains `ytw_failures`.
+
+**Measured:** 325 tests pass (ci profile). QuantLib bond redeemed at the call: clean ≤ 1e-8, yield ≤ 1e-10 (300 examples). 1,500 synthetic callable bonds: max reprice error 2.9e-26; 232 work to a call; 89 fail honestly (call yield < −10%); before the `Y_MAX` skip, 31 more failed on calls that could never be worst. Sample: q28 104.00 → 2028-06-15 (6.4431%), q29 101.50 → 2029-06-15 (8.1122%), q30 97.00 → maturity (9.4273%).
+
+- [ ] Write tests → fail → implement → full suite → sample run → commit `feat: yield-to-worst for callable bonds`.
 
 ### Task 14 (stretch): HTTP API
 

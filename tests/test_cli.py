@@ -27,6 +27,10 @@ def test_cli_run_on_sample(tmp_path, capsys):
     with (tmp_path / "results.csv").open(encoding="utf-8", newline="") as fh:
         rows = list(csv.DictReader(fh))
     assert len(rows) == report["priced_quotes"] and all(r["z_spread_bp"] for r in rows)
+    assert report["ytw_failures"] == 0 and all(r["ytw_pct"] and r["workout_date"] for r in rows)
+    workout = {r["row_id"]: r["workout_date"] for r in rows}
+    assert (workout["q28"], workout["q29"], workout["q30"]) == ("2028-06-15", "2029-06-15", "2031-06-15")
+    assert all(float(r["ytw_pct"]) <= float(r["yield_pct"]) for r in rows)
     with (tmp_path / "rejections.csv").open(encoding="utf-8", newline="") as fh:
         stages = Counter(r["stage"] for r in csv.DictReader(fh))
     assert stages == {"termsheet": 1, "quote": 2, "pricing": 1}

@@ -50,6 +50,11 @@ def generate_schedule(term: TermSheet, cal: HolidayCalendar) -> tuple[CouponPeri
             raise InvalidTermSheet(
                 f"amortization: date {amort_date} does not match any coupon accrual_end date"
             )
+    for call_date, _ in term.call_schedule:
+        if call_date not in period_ends:
+            raise InvalidTermSheet(
+                f"call_schedule: date {call_date} does not match any coupon accrual_end date"
+            )
 
     periods: list[CouponPeriod] = []
     n_periods = len(boundaries) - 1

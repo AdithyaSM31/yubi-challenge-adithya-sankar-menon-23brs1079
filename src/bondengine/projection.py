@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import dataclasses
 from datetime import date, timedelta
 from decimal import Decimal
 
 from bondengine.calendar import HolidayCalendar
 from bondengine.daycount import year_fraction
 from bondengine.domain import BusinessDayConvention, Projection, TermSheet, YieldConvention
-from bondengine.errors import SettlementOutOfRange, UnsupportedConvention
+from bondengine.errors import InvalidTermSheet, SettlementOutOfRange, UnsupportedConvention
 from bondengine.precision import engine_context
 from bondengine.schedule import generate_schedule
 from bondengine.validation import validate_term_sheet
@@ -24,9 +25,32 @@ def settlement_date(term: TermSheet, trade_date: date, cal: HolidayCalendar) -> 
     )
 
 
-def project(term: TermSheet, settle: date, cal: HolidayCalendar) -> Projection:
+def project(
+    term: TermSheet,
+    settle: date,
+    cal: HolidayCalendar,
+    redeem_at: tuple[date, Decimal] | None = None,
+) -> Projection:
     with engine_context():
         periods = generate_schedule(term, cal)
+        if redeem_at is not None:
+            call_date, call_price = redeem_at
+            cut = next(
+                (i for i, p in enumerate(periods[:-1]) if p.accrual_end == call_date),
+                None,
+            )
+            if cut is None:
+                raise InvalidTermSheet(
+                    f"redeem_at: date {call_date} is not a coupon accrual_end date before maturity"
+                )
+            last_p = periods[cut]
+            redeemed_principal = last_p.principal + (
+                (last_p.notional - last_p.principal) * call_price / Decimal(100)
+            )
+            periods = (
+                *periods[:cut],
+                dataclasses.replace(last_p, principal=redeemed_principal),
+            )
         final_payment = periods[-1].payment_date
 
         if not (term.issue_date <= settle < final_payment):

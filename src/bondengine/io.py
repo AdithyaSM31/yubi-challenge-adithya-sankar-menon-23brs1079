@@ -62,6 +62,8 @@ _RESULTS_HEADER = [
     "dv01",
     "price_yield_elasticity",
     "z_spread_bp",
+    "ytw_pct",
+    "workout_date",
 ]
 
 _Q4 = Decimal("0.0001")
@@ -370,6 +372,8 @@ def write_results(
             res = qr.result
             risk = res.risk
             z_str = "" if qr.z_spread is None else _q(qr.z_spread * Decimal(10000), _Q2)
+            ytw_str = "" if qr.ytw is None else _q(qr.ytw.yield_ * Decimal(100), _Q4)
+            wdate_str = "" if qr.ytw is None else qr.ytw.workout_date.isoformat()
             writer.writerow(
                 [
                     qr.row_id,
@@ -386,6 +390,8 @@ def write_results(
                     _q(risk.dv01, _Q6),
                     _q(risk.price_yield_elasticity, _Q6),
                     z_str,
+                    ytw_str,
+                    wdate_str,
                 ]
             )
 
