@@ -17,6 +17,11 @@ _INITIAL_GUESS = Decimal("0.07")
 _MAX_ITER = 200
 
 
+def is_yield_sensitive(proj: Projection) -> bool:
+    """True if the price depends on the yield: some positive flow is not due now."""
+    return any(a > 0 and e > 0 for a, e in zip(proj.amounts, proj.exponents))
+
+
 def _validate_yield_input(y: Decimal) -> None:
     if not isinstance(y, Decimal) or not y.is_finite():
         raise YieldNotFound(f"Non-finite yield: {y}")

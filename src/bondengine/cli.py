@@ -14,7 +14,7 @@ from bondengine.io import load_curve, load_quotes, load_term_sheets, write_resul
 from bondengine.precision import engine_context
 from bondengine.pricing.batch import batch_dirty_price, batch_solve_yield, build_matrix
 from bondengine.pricing.curve import solve_z_spread
-from bondengine.pricing.reference import price_from_clean, price_from_yield
+from bondengine.pricing.reference import is_yield_sensitive, price_from_clean, price_from_yield
 from bondengine.projection import project, settlement_date
 
 _PARITY_TOLERANCE = 1e-9
@@ -88,7 +88,9 @@ def _run_cmd(args: argparse.Namespace) -> int:
             )
             batch_prices = batch_dirty_price(matrix, ref_yields)
             batch_yields, converged = batch_solve_yield(matrix, ref_dirty)
-            batch_unconverged = int((~converged).sum())
+            batch_unconverged = sum(
+                1 for ok, p in zip(converged, projs) if not ok and is_yield_sensitive(p)
+            )
 
             max_price_diff = max(
                 (

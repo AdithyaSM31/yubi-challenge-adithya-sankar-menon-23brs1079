@@ -56,3 +56,50 @@ def test_cli_missing_input_returns_2(tmp_path, capsys):
 
 def test_cli_bad_calendar_dir_returns_2(tmp_path):
     assert main(["run", "--data", str(SAMPLE), "--out", str(tmp_path), "--calendars", str(tmp_path / "nope")]) == 2
+
+
+def test_cli_extreme_trade_date_is_rejected_not_crashing(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    shutil.copy(SAMPLE / "termsheets.json", data / "termsheets.json")
+    (data / "quotes.csv").write_text(
+        "row_id,bond_id,trade_date,quote_type,value\n"
+        "q1,ZCB-2028,9999-12-31,PRICE,95.0\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    assert _run(data, out) == 0
+    with (out / "rejections.csv").open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert any(r["stage"] == "pricing" and r["record_id"] == "q1" for r in rows)
+
+
+def test_cli_yield_quote_on_insensitive_bond_still_passes(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "termsheets.json").write_text(
+        json.dumps([
+            {
+                "bond_id": "BON30",
+                "issue_date": "2025-01-31",
+                "maturity_date": "2025-12-31",
+                "coupon_rate": 0.07,
+                "frequency": 12,
+                "day_count": "30/360-BOND",
+                "end_of_month": True,
+                "settlement_lag": 0,
+            }
+        ]),
+        encoding="utf-8",
+    )
+    (data / "quotes.csv").write_text(
+        "row_id,bond_id,trade_date,quote_type,value\n"
+        "q1,BON30,2025-12-30,YIELD,0.07\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    assert _run(data, out) == 0
+    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert report["priced_quotes"] == 1
+    assert report["batch_unconverged"] == 0
+    assert report["parity_ok"] is True

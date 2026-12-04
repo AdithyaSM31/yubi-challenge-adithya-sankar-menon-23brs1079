@@ -153,6 +153,13 @@ def test_load_calendar_line_number_accounts_for_comments_and_blanks(tmp_path):
         load_calendar(p, "IN")
 
 
+def test_date_overflow_is_an_engine_error():
+    from bondengine.errors import DateOutOfRange
+
+    with pytest.raises(DateOutOfRange):
+        WEEKEND_ONLY.add_business_days(date.max, 1)
+
+
 def test_date_bounds_raise_value_error_instead_of_overflow():
     cal_max = HolidayCalendar("MAX", frozenset({date.max}))
     with pytest.raises(ValueError):

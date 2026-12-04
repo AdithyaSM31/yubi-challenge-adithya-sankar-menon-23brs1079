@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from bondengine.domain import BusinessDayConvention
-from bondengine.errors import UnsupportedConvention
+from bondengine.errors import DateOutOfRange, UnsupportedConvention
 
 _MAX_ROLL_DAYS = 366
 
@@ -45,11 +45,11 @@ class HolidayCalendar:
             if self.is_business_day(cur):
                 return cur
             if (step > 0 and cur == date.max) or (step < 0 and cur == date.min):
-                raise ValueError(
+                raise DateOutOfRange(
                     f"No business day found within date bounds from {d} (calendar={self.name!r})"
                 )
             cur += delta
-        raise ValueError(
+        raise DateOutOfRange(
             f"No business day found within {_MAX_ROLL_DAYS} days of {d} (calendar={self.name!r})"
         )
 
@@ -85,7 +85,7 @@ class HolidayCalendar:
         streak = 0
         while remaining > 0:
             if (n > 0 and cur == date.max) or (n < 0 and cur == date.min):
-                raise ValueError(f"Cannot add {n} business days from {d}: date out of range")
+                raise DateOutOfRange(f"Cannot add {n} business days from {d}: date out of range")
             cur += delta
             if self.is_business_day(cur):
                 remaining -= 1
@@ -93,7 +93,7 @@ class HolidayCalendar:
             else:
                 streak += 1
                 if streak >= _MAX_ROLL_DAYS:
-                    raise ValueError(
+                    raise DateOutOfRange(
                         f"No business day found within {_MAX_ROLL_DAYS} days of {cur} "
                         f"(calendar={self.name!r})"
                     )

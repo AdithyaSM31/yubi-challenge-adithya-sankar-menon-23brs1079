@@ -20,3 +20,7 @@ class SpreadNotFound(BondEngineError):
 
 class UnsupportedConvention(BondEngineError):
     """A valid but unimplemented convention, e.g. a long first stub."""
+
+
+class DateOutOfRange(BondEngineError, ValueError):
+    """A date calculation went past date.min or date.max."""
