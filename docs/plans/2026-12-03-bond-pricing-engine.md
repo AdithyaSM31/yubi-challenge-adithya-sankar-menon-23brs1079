@@ -523,24 +523,7 @@ def test_unreachable_price_raises(gs2033, clean):   # Review Focus 2
 **Interfaces:**
 - Consumes: outputs of Task 11 (`out/report.json`, `out/benchmark.json`), `docs/ai-audit-log.md`.
 
-- [ ] **Step 1: Write failing test** `tests/test_docs.py`:
-
-```python
-HEADINGS = ["Problem Definition", "Solution Approach", "User Interface Design",
-            "System Architecture", "Invariants, Concurrency", "Empirical Benchmarks",
-            "Trade-Off Analysis", "AI Assistance Audit Log"]
-
-def test_submission_md_within_limit_and_complete():
-    text = Path("SUBMISSION.md").read_text(encoding="utf-8")
-    assert len(text.split()) <= 800
-    for h in HEADINGS: assert h in text
-    for field in ["Candidate Name", "Institution & Roll Identifier", "GitHub Repository Link", "Target Commit Hash"]:
-        assert field in text
-
-def test_readme_has_one_command():
-    assert "docker compose up --build" in Path("README.md").read_text(encoding="utf-8")
-```
-
+- [ ] **Step 1: Write failing test** `tests/test_docs.py` (8 tests, given in full in the Task 12 hand-off): ≤ 800 words counted strictly (`split()`, so table pipes count); the five header fields present and non-empty; Target Commit Hash a 7–40 hex SHA; the 8 template section titles present **in order**; no `TODO/TBD/FIXME/XXX/[Full Name]`-style placeholders in README or SUBMISSION; README has `docker compose up --build` in its first 800 characters and names all four `out/` files; every relative link in both docs resolves; §8 has ≥ 40 words and `docs/ai-audit-log.md` exists. Checked against a good and a deliberately broken dummy: passes / fails exactly the four planted faults. Also add `*.pdf` to `.gitignore` and `.dockerignore` (the brief PDF sits in the repo folder).
 - [ ] **Step 2: Write README.md** — one-command run first; prerequisites; what the run prints and writes to `out/`; architecture diagram (term sheet → schedule → projection → reference/batch engines → results); local dev commands (`uv sync`, `uv run pytest`); input file formats; supported conventions table; known limits (no long stubs, no floating-rate notes, no inflation-linked bonds, illustrative holiday calendar).
 - [ ] **Step 3: Write SUBMISSION.md** following the PDF template exactly. Content pointers: §1 the elasticity interpretation; §2 user flow (drop term sheets + quotes → one command → priced CSV) and the Decimal-vs-float trade-off; §3 CLI table/CSV outputs; §4 the unified `Σ CF (1+y/g)^−e` formulation, safeguarded Newton, matrix layout; §5 invariant list from Task 8 + Review Focus cases; §6 numbers from `benchmark.json` with environment fields; §7 bottleneck at 10× = Python schedule generation (not the NumPy kernel) → remedies: schedule cache keyed by `(bond_id, settle)`, Numba/Rust schedule builder, sharding by bond across processes, Arrow for I/O; §8 from `docs/ai-audit-log.md`. Leave the commit SHA as a placeholder until Step 6.
 - [ ] **Step 4: Run** `uv run pytest -q` → all PASS.
