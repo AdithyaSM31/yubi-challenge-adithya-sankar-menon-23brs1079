@@ -7,7 +7,7 @@ docker compose up --build
 This single command builds the pinned container and runs `scripts/run_all.sh`:
 1. Executes the full `pytest` + Hypothesis test suite (`HYPOTHESIS_PROFILE=ci`).
 2. Prices the sample portfolio in `data/sample` and verifies batch-vs-reference parity.
-3. Runs the 10,000-bond synthetic benchmark and writes `out/benchmark.json` (about 40 s on a warm cache).
+3. Runs the 10,000-bond synthetic benchmark and writes `out/benchmark.json`. A warm `docker compose up --build` takes about 40 s; a no-cache build adds about 70 s.
 
 ## Prerequisites
 

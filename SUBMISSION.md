@@ -24,19 +24,19 @@ Every convention reduces to $P = \sum_i \text{CF}_i (1 + y/g)^{-e_i}$. Under `ST
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-Hypothesis property tests verify core invariants across thousands of generated bonds: price strictly decreases with yield, `price -> yield -> price` round-trips to `1e-20`, `clean + accrued = dirty`, accrued stays bounded (including negative ex-coupon accrued), schedules are contiguous and conserve principal, and batch matches reference to `1e-9`. Determinism is enforced by avoiding clocks, global RNGs, and threads, with `PYTHONHASHSEED=0` and `derandomize=True`. Pure functions over immutable data and `localcontext`-scoped `Decimal` precision allow lock-free process sharding. Tested edge cases include 29 February and month-end maturities, short first stubs, holiday/coupon-date settlements, final ex-coupon windows, yield-insensitive 30/360 bonds, year-9999 date bounds, and malformed JSON/CSV rows.
+Hypothesis property tests verify core invariants across thousands of generated bonds: price strictly decreases with yield, `yield -> price -> yield` round-trips to `1e-20`, `clean + accrued = dirty`, accrued stays bounded (including negative ex-coupon accrued), schedules are contiguous and conserve principal, and batch matches reference to `1e-9`. Determinism is enforced by avoiding clocks, global RNGs, and threads, with `PYTHONHASHSEED=0` and `derandomize=True`. Pure functions over immutable data and `localcontext`-scoped `Decimal` precision allow lock-free process sharding. Tested edge cases include 29 February and month-end maturities, short first stubs, holiday/coupon-date settlements, final ex-coupon windows, yield-insensitive 30/360 bonds, year-9999 date bounds, and malformed JSON/CSV rows.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
 Measured inside Docker Desktop (WSL2, 10 CPUs, Python 3.12.16, NumPy 2.5.5, single-threaded) on 10,000 synthetic bonds (`seed=7`, `701,972` cash flows):
 - **Batch engine**: pricing `142,715 bonds/s` (`0.070 s`), yield solve `18,910 bonds/s` (`0.529 s`), risk `0.086 s`, max round-trip yield error `2.60e-15`, zero unsolvable rows.
 - **Reference engine**: yield solve `p50 = 1.60 ms`, `p99 = 17.87 ms`, max batch-vs-reference yield diff `1.30e-15`.
-- **Optimizations**: single fractional power per unit-spaced bond (`83x` discounting speedup) and `q ** days` XIRR fast path (`381 ms` to `~27 ms` on 30-year monthly solves).
+- **Optimizations**: single fractional power per unit-spaced bond (`83x` discounting speedup) and `q ** days` XIRR fast path (`381 ms` to `~26 ms` on 30-year monthly solves).
 - **QuantLib 1.44 parity**: regular `ACT/ACT-ICMA` and `30/360-BOND` clean prices, accrued, duration, convexity, and yields match within `1e-6` to `1e-10`.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-In the 10,000-bond Docker benchmark, Python `Decimal` schedule/projection construction takes `9.77 s` (~85% of compute time), while NumPy pricing/solving/risk takes `0.68 s` total. At `10x` scale (100,000 bonds), single-core schedule generation would take ~98 s, and the padded `(N, 360)` matrix wastes ~80% of slots (`702k` active of `3.6M` cells). Concrete remedies: cache schedules by `(bond_id, settle)` or term-sheet hash, shard schedule construction across processes, bucket batches by tenor to reduce padding, port schedule generation to Rust/Numba, and stream Arrow/Parquet I/O.
+In the 10,000-bond Docker benchmark, Python `Decimal` schedule/projection construction takes `9.77 s` (~85% of compute time), while NumPy pricing/solving/risk takes `0.68 s` total. At `10x` scale (100,000 bonds), single-core schedule generation would take ~98 s, and the padded `(N, 360)` matrix wastes ~80% of slots (`702k` active of `3.6M` cells). Concrete remedies: cache schedules by term-sheet hash (they do not depend on settlement), shard schedule construction across processes, bucket batches by tenor to reduce padding, port schedule generation to Rust/Numba, and stream Arrow/Parquet I/O.
 
 ## 8. AI Assistance Audit Log
 
