@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Test suite (Hypothesis ci profile)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HYPOTHESIS_PROFILE: ci
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.2"
+          enable-cache: false
+      - name: Install locked dependencies
+        run: uv sync --frozen
+      - name: Run tests
+        run: uv run --frozen --no-sync pytest -q
+
+  docker:
+    name: One-command run (docker compose up --build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and run end to end
+        run: |
+          start=$(date +%s)
+          docker compose up --build --abort-on-container-exit --exit-code-from engine
+          echo "Wall-clock seconds: $(( $(date +%s) - start ))"
+      - name: Check parity in report.json
+        run: |
+          grep -q '"parity_ok": true' out/report.json
