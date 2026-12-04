@@ -480,52 +480,25 @@ def test_unreachable_price_raises(gs2033, clean):   # Review Focus 2
 
 ---
 
-### Task 11: Input loading, CLI pipeline, sample data, benchmark
+### Task 11a: Input loading, `run` CLI, sample data
 
 **Files:**
-- Create: `src/bondengine/io.py`, `src/bondengine/synth.py`, `src/bondengine/bench.py`, `src/bondengine/cli.py`, `data/sample/termsheets.json`, `data/sample/quotes.csv`
-- Modify: `src/bondengine/__main__.py` (call `cli.main()`), `scripts/run_all.sh` (append `uv run python -m bondengine run --data data/sample --out out` and `uv run python -m bondengine bench --n 50000 --seed 7 --out out`)
-- Test: `tests/test_io.py`, `tests/test_cli.py`
+- Create: `src/bondengine/io.py`, `src/bondengine/cli.py`, `data/sample/termsheets.json` (8 valid bonds + 1 with day count `ACT/999`), `data/sample/quotes.csv` (27 rows: 24 good, plus unknown bond, `abc`, trade after maturity)
+- Modify: `src/bondengine/domain.py` (`Rejection` gains `stage`; new `QuoteResult`), `src/bondengine/__init__.py` (`main()` → `raise SystemExit(cli.main())`, lazy import), `scripts/run_all.sh` (append the sample run)
+- Test: `tests/test_io.py` (17), `tests/test_cli.py` (5) — given in full in the Task 11a hand-off
 
 **Interfaces:**
-- Produces (`io.py`): `load_term_sheets(path: Path) -> tuple[list[TermSheet], list[Rejection]]` (JSON array, `json.load(..., parse_float=Decimal)`, each record validated with `validate_term_sheet`, duplicate `bond_id` rejected); `load_quotes(path: Path, known_ids: set[str]) -> tuple[list[Quote], list[Rejection]]` (CSV `row_id,bond_id,trade_date,quote_type,value`); `load_curve(path: Path) -> ZeroCurve`; `write_results(out_dir: Path, results: list[PricingResult], rejections: list[Rejection], report: dict) -> None` → `results.csv`, `rejections.csv`, `report.json`.
-- Produces (`synth.py`): `generate_term_sheets(n: int, seed: int, as_of: date) -> list[TermSheet]` using `random.Random(seed)`, mixing all conventions.
-- Produces (`bench.py`): `run_benchmark(n: int, seed: int) -> dict` with keys `n, schedule_build_s, matrix_build_s, batch_price_s, batch_yield_s, bonds_per_s_price, bonds_per_s_yield, reference_p50_us, reference_p99_us` (reference latency sampled over 1000 bonds), plus `python, numpy, cpu_count, platform` environment fields.
-- Produces (`cli.py`): `main(argv: list[str] | None = None) -> int` with subcommands `run --data DIR --out DIR [--calendars DIR]` (default `data/calendars`; each CSV becomes a calendar named by its file stem, plus the built-in `WEEKEND`) and `bench --n INT --seed INT --out DIR`. `run`: load calendars/term sheets/quotes/curve → settle each quote → price with the reference engine **and** the batch engine → `report.json` holds `max_abs_price_diff`, `max_abs_yield_diff`, counts, and the z-spread of each PRICE quote vs `curve.csv`; exit code 1 if any parity diff exceeds 1e-9. Prints a fixed-width summary table to stdout.
+- `Rejection(record_id: str, reason: str, stage: str)` with stage `termsheet | quote | pricing`; `QuoteResult(row_id: str, quote_type: str, result: PricingResult, z_spread: Decimal | None)`.
+- `load_term_sheets(path, calendars: Mapping[str, HolidayCalendar]) -> tuple[list[TermSheet], list[Rejection]]`: `json.load(parse_float=Decimal, parse_constant=Decimal)`; unknown fields, missing required fields, non-ISO dates, unknown enum values, string numbers, unknown calendar, duplicate `bond_id` (first wins) and anything `validate_term_sheet` / `generate_schedule` raise become rejections; record id = `bond_id` or `#<index>`. Unusable file (bad JSON, top level not an array) → `ValueError`.
+- `load_quotes(path, known_ids: set[str]) -> tuple[list[Quote], list[Rejection]]`: header exactly `row_id,bond_id,trade_date,quote_type,value` (else `ValueError`); blank lines skipped; per row: column count, missing/duplicate `row_id` (id `line N`), unknown bond, ISO date, `PRICE|YIELD`, `Decimal` value (catch `InvalidOperation`, not `ValueError`), finite, PRICE > 0.
+- `load_curve(path) -> ZeroCurve`: all-or-nothing; any bad row → `ValueError` naming the line.
+- `write_results(out_dir, results: list[QuoteResult], rejections: list[Rejection], report: dict) -> None`: `results.csv`, `rejections.csv` (`stage,record_id,reason`), `report.json` (sorted keys); LF line endings; the only place numbers are rounded (ROUND_HALF_EVEN: prices/accrued 4 dp, yield as percent 4 dp, risk 6 dp, z-spread in bp 2 dp).
+- `cli.main(argv: list[str] | None = None) -> int`, subcommand `run --data DIR --out DIR [--calendars DIR]`. Prices every quote with the reference engine (each wrapped: `BondEngineError` → `pricing` rejection), z-spread vs `curve.csv` if present (failure leaves it blank, counted), then batch parity over all priced quotes. `report.json`: `input_term_sheets, valid_term_sheets, rejected_term_sheets, input_quotes, priced_quotes, rejected_quotes, z_spread_failures, curve_loaded, max_abs_price_diff, max_abs_yield_diff, batch_unconverged, parity_tolerance, parity_ok`. Exit 0 ok, 1 parity > 1e-9, 2 unusable input (nothing written).
+- Prototype: 22 tests pass in 0.35 s; sample run prices 24, rejects 4, parity 1.3e-13 price / 4.4e-15 yield.
 
-- [ ] **Step 1: Write sample data.** `termsheets.json`: 8 synthetic bonds — G-sec-like (30/360-BOND, f=2, STREET), SDL-like, corporate NCD (ACT/ACT-SEBI, f=1, XIRR, `ex_coupon_days=15`), amortising NCD, zero-coupon, monthly NBFC NCD (ACT/365F, f=12), month-end 29-Feb maturity, quarterly ACT/360 note. Use invented IDs, not real ISINs. `quotes.csv`: ~30 rows mixing PRICE and YIELD, plus exactly 3 bad rows: unknown `bond_id`, `value=abc`, trade date after maturity.
-- [ ] **Step 2: Write failing tests:**
+### Task 11b: Synthetic portfolio, benchmark, `bench` CLI
 
-```python
-def test_json_float_coupon_is_exact_decimal(tmp_path):     # Review Focus 5
-    (tmp_path/"t.json").write_text('[{"bond_id":"X","issue_date":"2024-01-01","maturity_date":"2030-01-01",'
-                                   '"coupon_rate":0.0718,"frequency":2,"day_count":"30/360-BOND"}]')
-    terms, rej = load_term_sheets(tmp_path/"t.json")
-    assert terms[0].coupon_rate == Decimal("0.0718") and rej == []
-
-def test_bad_term_sheet_records_rejected_rest_loaded(tmp_path):   # Review Focus 5
-    # file holds 4 records: valid "A"; "B" with day_count "ACT/999"; "C" missing maturity_date; a second "A"
-    terms, rej = load_term_sheets(path)
-    assert [t.bond_id for t in terms] == ["A"] and len(rej) == 3 and all(r.reason for r in rej)
-
-def test_bad_quotes_rejected(tmp_path):
-    # rows: q1 valid for "X"; q2 value "abc"; q3 bond_id "NOPE"
-    quotes, rej = load_quotes(path, {"X"})
-    assert [q.row_id for q in quotes] == ["q1"] and {r.record_id for r in rej} == {"q2", "q3"}
-
-def test_cli_run_on_sample(tmp_path):
-    assert main(["run", "--data", "data/sample", "--out", str(tmp_path)]) == 0
-    report = json.loads((tmp_path/"report.json").read_text())
-    assert report["rejected_quotes"] == 3 and report["max_abs_price_diff"] < 1e-9
-    assert (tmp_path/"results.csv").read_text().count("\n") == report["priced_quotes"] + 1
-
-def test_bench_smoke(tmp_path):
-    assert main(["bench", "--n", "1000", "--seed", "7", "--out", str(tmp_path)]) == 0
-    assert json.loads((tmp_path/"benchmark.json").read_text())["bonds_per_s_price"] > 0
-```
-
-- [ ] **Step 3: Run** → FAIL. **Step 4: Implement.** No engine call is allowed to abort the run: each quote is wrapped so a `BondEngineError` becomes a `Rejection`. **Step 5: Run** → PASS, then `uv run python -m bondengine bench --n 50000 --seed 7 --out out` and note the timings for SUBMISSION.md §6.
-- [ ] **Step 6: Commit** `feat: CLI pipeline, sample data, benchmark harness`.
+Spec to be written after 11a lands. Scope: `synth.generate_term_sheets(n, seed, as_of)`, `bench.run_benchmark(n, seed) -> dict` (keys `n, schedule_build_s, matrix_build_s, batch_price_s, batch_yield_s, bonds_per_s_price, bonds_per_s_yield, reference_p50_us, reference_p99_us` + environment), `bench --n --seed --out` writing `benchmark.json`; `n` chosen from measured timings so the whole Docker run stays under 3 minutes; the SUBMISSION §6–7 numbers come from this.
 
 ---
 

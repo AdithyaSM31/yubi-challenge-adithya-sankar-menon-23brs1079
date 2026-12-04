@@ -105,3 +105,12 @@ class Quote:
 class Rejection:
     record_id: str
     reason: str
+    stage: str          # "termsheet" | "quote" | "pricing"
+
+
+@dataclass(frozen=True, slots=True)
+class QuoteResult:
+    row_id: str
+    quote_type: str
+    result: PricingResult
+    z_spread: Decimal | None   # None if there is no curve, or the spread can't be solved

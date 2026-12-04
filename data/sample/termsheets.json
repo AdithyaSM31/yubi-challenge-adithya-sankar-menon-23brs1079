@@ -1,0 +1,22 @@
+[
+  {"bond_id": "GSEC-718-2033", "issue_date": "2023-07-24", "maturity_date": "2033-07-24",
+   "coupon_rate": 0.0718, "frequency": 2, "day_count": "30/360-BOND", "calendar": "IN_SAMPLE"},
+  {"bond_id": "SDL-765-2035", "issue_date": "2025-03-15", "maturity_date": "2035-03-15",
+   "coupon_rate": 0.0765, "frequency": 2, "day_count": "30/360-BOND", "calendar": "IN_SAMPLE"},
+  {"bond_id": "NCD-895-2029", "issue_date": "2024-04-10", "maturity_date": "2029-04-10",
+   "coupon_rate": 0.0895, "frequency": 1, "day_count": "ACT/ACT-SEBI", "yield_convention": "XIRR",
+   "ex_coupon_days": 15, "calendar": "IN_SAMPLE"},
+  {"bond_id": "AMORT-920-2030", "issue_date": "2024-06-30", "maturity_date": "2030-06-30",
+   "coupon_rate": 0.092, "frequency": 4, "day_count": "ACT/ACT-SEBI", "yield_convention": "XIRR",
+   "amortization": [["2028-06-30", 30], ["2029-06-30", 30]], "calendar": "IN_SAMPLE"},
+  {"bond_id": "ZCB-2028", "issue_date": "2025-01-01", "maturity_date": "2028-01-01",
+   "coupon_rate": 0, "frequency": 1, "day_count": "ACT/365F", "yield_convention": "XIRR"},
+  {"bond_id": "NBFC-1025-2027", "issue_date": "2025-05-31", "maturity_date": "2027-05-31",
+   "coupon_rate": 0.1025, "frequency": 12, "day_count": "ACT/365F", "calendar": "IN_SAMPLE"},
+  {"bond_id": "LEAP-685-2028", "issue_date": "2024-08-31", "maturity_date": "2028-02-29",
+   "coupon_rate": 0.0685, "frequency": 2, "day_count": "ACT/ACT-ICMA", "end_of_month": true},
+  {"bond_id": "QNOTE-725-2027", "issue_date": "2025-10-15", "maturity_date": "2027-10-15",
+   "coupon_rate": 0.0725, "frequency": 4, "day_count": "ACT/360", "payment_convention": "MODIFIED_FOLLOWING"},
+  {"bond_id": "BAD-DAYCOUNT", "issue_date": "2025-01-01", "maturity_date": "2030-01-01",
+   "coupon_rate": 0.08, "frequency": 2, "day_count": "ACT/999"}
+]
