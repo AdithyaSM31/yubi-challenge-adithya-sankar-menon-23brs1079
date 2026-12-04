@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
 import numpy as np
+
+from bondengine.bench import run_benchmark
 
 from bondengine.calendar import load_calendars
 from bondengine.domain import Projection, QuoteResult, Rejection
@@ -168,6 +171,38 @@ def _run_cmd(args: argparse.Namespace) -> int:
     return 0 if parity_ok else 1
 
 
+def _positive_int(raw: str) -> int:
+    try:
+        val = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid integer value: {raw!r}") from exc
+    if val < 1:
+        raise argparse.ArgumentTypeError(f"must be >= 1 (got {val})")
+    return val
+
+
+def _bench_cmd(args: argparse.Namespace) -> int:
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    report = run_benchmark(args.n, args.seed)
+    with (out_dir / "benchmark.json").open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
+
+    print(
+        f"bench n={report['n']} seed={report['seed']} "
+        f"price={report['bonds_per_s_price']:.0f} bonds/s "
+        f"yield={report['bonds_per_s_yield']:.0f} bonds/s "
+        f"ref_p50={report['reference_p50_us']:.1f}us "
+        f"max_err={report['batch_max_yield_err']:.2e}"
+    )
+    if (
+        float(report["reference_max_yield_diff"]) > _PARITY_TOLERANCE  # type: ignore[arg-type]
+        or float(report["batch_max_yield_err"]) > _PARITY_TOLERANCE  # type: ignore[arg-type]
+    ):
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bondengine")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -177,7 +212,14 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--out", required=True, help="Output directory")
     run_p.add_argument("--calendars", default="data/calendars", help="Holiday calendars directory")
 
+    bench_p = sub.add_parser("bench", help="Benchmark batch and reference pricing on synthetic bonds")
+    bench_p.add_argument("--n", type=_positive_int, required=True, help="Number of synthetic bonds (>= 1)")
+    bench_p.add_argument("--seed", type=int, default=7, help="Random seed")
+    bench_p.add_argument("--out", required=True, help="Output directory")
+
     args = parser.parse_args(argv)
     if args.command == "run":
         return _run_cmd(args)
+    if args.command == "bench":
+        return _bench_cmd(args)
     return 2

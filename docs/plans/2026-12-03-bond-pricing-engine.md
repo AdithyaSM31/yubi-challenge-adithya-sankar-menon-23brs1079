@@ -496,11 +496,23 @@ def test_unreachable_price_raises(gs2033, clean):   # Review Focus 2
 - `cli.main(argv: list[str] | None = None) -> int`, subcommand `run --data DIR --out DIR [--calendars DIR]`. Prices every quote with the reference engine (each wrapped: `BondEngineError` → `pricing` rejection), z-spread vs `curve.csv` if present (failure leaves it blank, counted), then batch parity over all priced quotes. `report.json`: `input_term_sheets, valid_term_sheets, rejected_term_sheets, input_quotes, priced_quotes, rejected_quotes, z_spread_failures, curve_loaded, max_abs_price_diff, max_abs_yield_diff, batch_unconverged, parity_tolerance, parity_ok`. Exit 0 ok, 1 parity > 1e-9, 2 unusable input (nothing written).
 - Prototype: 22 tests pass in 0.35 s; sample run prices 24, rejects 4, parity 1.3e-13 price / 4.4e-15 yield.
 
-### Task 11b: Synthetic portfolio, benchmark, `bench` CLI
+### Task 11a fixes (found in 11a verification)
 
-Spec to be written after 11a lands. Scope: `synth.generate_term_sheets(n, seed, as_of)`, `bench.run_benchmark(n, seed) -> dict` (keys `n, schedule_build_s, matrix_build_s, batch_price_s, batch_yield_s, bonds_per_s_price, bonds_per_s_yield, reference_p50_us, reference_p99_us` + environment), `bench --n --seed --out` writing `benchmark.json`; `n` chosen from measured timings so the whole Docker run stays under 3 minutes; the SUBMISSION §6–7 numbers come from this.
+- `errors.DateOutOfRange(BondEngineError, ValueError)` raised by the four out-of-range paths in `calendar.py`, so a trade date of 9999-12-31 becomes a `pricing` rejection instead of crashing the run. Tests: `test_date_overflow_is_an_engine_error`, `test_cli_extreme_trade_date_is_rejected_not_crashing`.
+- `reference.is_yield_sensitive(proj) -> bool`; the CLI counts a batch row as unconverged only if it is yield-sensitive, so a YIELD quote on a bond whose price cannot depend on yield no longer fails parity. Test: `test_cli_yield_quote_on_insensitive_bond_still_passes`.
 
----
+### Task 11b: XIRR fast path, synthetic portfolio, benchmark, `bench` CLI
+
+**Files:**
+- Create: `src/bondengine/synth.py`, `src/bondengine/bench.py`, `tests/test_synth.py` (4), `tests/test_bench.py` (1)
+- Modify: `src/bondengine/pricing/reference.py` (`_discount_factors` XIRR path), `src/bondengine/cli.py` (`bench` subcommand), `scripts/run_all.sh` (append `bench --n 20000 --seed 7 --out out`), `tests/test_reference.py` (+1), `tests/test_cli.py` (+4)
+
+**Measured before writing (prototype):** an XIRR 30y monthly reference solve took 381 ms (vs 8 ms STREET) because every flow paid a full fractional Decimal power per iteration. XIRR exponents are exactly `days/365`, so `q = factor^(−1/365)` and `q ** days` give the same factors (max rel diff 3.3e-31): solve drops to 27 ms. Projection build is the end-to-end bottleneck: ~2.25 ms/bond on Windows, ~0.66 ms/bond in the Linux container; `generate_schedule` is ~92% of it with no single hotspot (`add_months`, `year_fraction`, calendar rolls) — the §7 story. `n = 20000` keeps the bench at ~30 s in Docker.
+
+**Interfaces:**
+- `synth.generate_term_sheets(n: int, seed: int, as_of: date) -> list[TermSheet]`: `random.Random(seed)`; per bond: `issue = as_of − U[0, 3650] days`, `maturity = as_of + U[30, 10950] days`, `coupon = Decimal(U[0, 1500]) / 10000`, frequency / day count / yield convention uniform over all values, `end_of_month` 50/50, `ex_coupon_days` from `(0, 0, 0, 15)`, calendar `WEEKEND`, `bond_id = f"SYN{i:06d}"`. Draw order fixed (determinism).
+- `bench.AS_OF = date(2026, 12, 4)`, `bench.REFERENCE_SAMPLE = 200`; `run_benchmark(n: int, seed: int) -> dict` with exactly the keys in `tests/test_bench.py`; yields from `np.random.default_rng(seed).uniform(0.0, 0.15, n)`.
+- CLI `bench --n INT>=1 --seed INT --out DIR` → `benchmark.json` (sorted keys, LF), printed summary containing `bonds/s`; exit 1 if `reference_max_yield_diff` or `batch_max_yield_err` > 1e-9.
 
 ### Task 12: One-command run, README, SUBMISSION.md
 

@@ -28,18 +28,36 @@ def _validate_yield_input(y: Decimal) -> None:
 
 
 def _discount_factors(exponents: tuple[Decimal, ...], factor: Decimal) -> list[Decimal]:
-    """Compute factor ** (-e) for each exponent using at most one fractional power for unit-spaced flows."""
+    """Compute factor ** (-e) for each exponent using at most one fractional power for unit-spaced or XIRR flows."""
     if not exponents:
         return []
     if factor == 1:
         return [Decimal(1)] * len(exponents)
-    inv_factor = Decimal(1) / factor
-    e0 = exponents[0]
-    v = Decimal(1) if e0 == 0 else factor ** (-e0)
-    out = [v]
-    prev_e = e0
+
     one = Decimal(1)
     tol = Decimal("1e-28")
+    unit_spaced = all(abs((b - a) - one) <= tol for a, b in zip(exponents, exponents[1:]))
+    if unit_spaced:
+        inv_factor = one / factor
+        e0 = exponents[0]
+        v = one if e0 == 0 else factor ** (-e0)
+        out = [v]
+        for _ in exponents[1:]:
+            v = v * inv_factor
+            out.append(v)
+        return out
+
+    d365 = Decimal(365)
+    days = [(e * d365).to_integral_value() for e in exponents]
+    if all(d / d365 == e for d, e in zip(days, exponents)):
+        q = factor ** (Decimal(-1) / d365)
+        return [q ** int(d) for d in days]
+
+    inv_factor = one / factor
+    e0 = exponents[0]
+    v = one if e0 == 0 else factor ** (-e0)
+    out = [v]
+    prev_e = e0
     for e in exponents[1:]:
         if abs((e - prev_e) - one) <= tol:
             v = v * inv_factor

@@ -1,7 +1,9 @@
+import dataclasses
 from datetime import date
 from decimal import Decimal
 
 import pytest
+from hypothesis import given, settings
 
 from bondengine.calendar import WEEKEND_ONLY
 from bondengine.domain import DayCount, YieldConvention
@@ -21,6 +23,7 @@ from bondengine.pricing.reference import (
 from bondengine.projection import project
 from conftest import make
 from helpers import D, close
+from strategies import settled_bonds, term_sheets, yields
 
 ICMA = DayCount.ACT_ACT_ICMA
 
@@ -163,3 +166,12 @@ def test_price_insensitive_to_yield_raises_on_solve():
         solve_yield(p, p.amounts[0])
     r = price_from_yield(t, date(2025, 12, 30), Decimal("0.07"), WEEKEND_ONLY)
     assert close(r.clean_price, Decimal(100))         # accrued = full coupon, so clean = par
+
+
+@settings(max_examples=50)
+@given(settled_bonds(term_sheets().map(lambda t: dataclasses.replace(t, yield_convention=YieldConvention.XIRR))), yields())
+def test_xirr_discounting_matches_full_powers(bond, y):
+    t, s = bond
+    p = project(t, s, WEEKEND_ONLY)
+    naive = sum((a * (1 + y) ** (-e) for a, e in zip(p.amounts, p.exponents)), Decimal(0))
+    assert abs(dirty_price(p, y) - naive) <= Decimal("1e-28") * naive

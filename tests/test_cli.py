@@ -4,6 +4,8 @@ import shutil
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 from bondengine.cli import main
 
 REPO = Path(__file__).resolve().parents[1]
@@ -103,3 +105,17 @@ def test_cli_yield_quote_on_insensitive_bond_still_passes(tmp_path):
     assert report["priced_quotes"] == 1
     assert report["batch_unconverged"] == 0
     assert report["parity_ok"] is True
+
+
+def test_cli_bench_writes_benchmark_json(tmp_path, capsys):
+    assert main(["bench", "--n", "300", "--seed", "7", "--out", str(tmp_path)]) == 0
+    r = json.loads((tmp_path / "benchmark.json").read_text(encoding="utf-8"))
+    assert r["n"] == 300 and r["bonds_per_s_price"] > 0
+    assert "bonds/s" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("n", ["0", "-5", "abc"])
+def test_cli_bench_rejects_bad_n(tmp_path, n):
+    with pytest.raises(SystemExit) as exc:
+        main(["bench", "--n", n, "--seed", "7", "--out", str(tmp_path)])
+    assert exc.value.code == 2
